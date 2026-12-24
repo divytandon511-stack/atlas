@@ -49,9 +49,26 @@ export function save(data: string, type: string, name: string) {
 type Point = { x: number; y: number };
 const W = 183,
   H = 70;
-function place(paths: string[], r: Report, demo: boolean) {
+function place(paths: string[], r: Report, demo: boolean, center = "") {
   const positions = new Map<string, Point>();
-  if (demo) {
+  if (center && paths.length > 1) {
+    const left = paths.filter(
+        (p) => p !== center && r.back.get(center)!.has(p),
+      ),
+      right = paths.filter((p) => p !== center && !r.back.get(center)!.has(p));
+    const cap = Math.max(5, Math.ceil((paths.length - 1) / 2));
+    while (left.length > cap) right.push(left.pop()!);
+    while (right.length > cap) left.push(right.pop()!);
+    const cy = 50 + (Math.max(left.length, right.length) - 1) * 45;
+    positions.set(center, { x: left.length ? 367 : 100, y: cy });
+    for (const [list, x] of [
+      [left, 100],
+      [right, left.length ? 634 : 367],
+    ] as const)
+      list.forEach((p, i) =>
+        positions.set(p, { x, y: cy + (i - (list.length - 1) / 2) * 90 }),
+      );
+  } else if (demo) {
     const order = [
       "src/worker.ts",
       "scripts/snapshot.ts",
@@ -133,6 +150,7 @@ export function MapView({
           : r.files.map((f) => f.path),
         r,
         demo && !local,
+        key,
       ),
     [r, key, demo, local],
   );
@@ -248,10 +266,12 @@ export function MapView({
   const lines = [...positions].flatMap(([from, a]) =>
     [...r.forward.get(from)!].map((to) => {
       const b = positions.get(to);
-      if (!b) return null;
-      const x = a.x + W / 2,
-        y = b.x - W / 2,
-        k = Math.max(44, (y - x) * 0.55);
+      if (!b || from === to || (local && from !== selected && to !== selected))
+        return null;
+      const sign = b.x < a.x ? -1 : 1,
+        x = a.x + (sign * W) / 2,
+        y = b.x - (sign * W) / 2,
+        k = sign * Math.max(44, Math.abs(y - x) * 0.55);
       const d = `M${x} ${a.y} C${x + k} ${a.y} ${y - k} ${b.y} ${y} ${b.y}`;
       const color =
         to === selected ? "#6ebafd" : from === selected ? "#4fdbbf" : "#63657e";
@@ -265,7 +285,7 @@ export function MapView({
             fill="none"
           />
           <path
-            d={`M${y - 12} ${b.y - 4} l6 4 -6 4`}
+            d={`M${y - sign * 12} ${b.y - 4} l${6 * sign} 4 ${-6 * sign} 4`}
             stroke={color}
             fill="none"
             strokeWidth="1.6"
@@ -342,7 +362,8 @@ export function MapView({
           <Maximize />
         </button>
         <button
-          title="Focus on neighbors"
+          title={local ? "Show full map" : "Focus on neighbors"}
+          aria-pressed={local}
           aria-label="Focus on neighbors"
           disabled={r.files.length > 80}
           className={local ? "active" : ""}
@@ -360,7 +381,7 @@ export function MapView({
       </div>
       {local && (
         <small className="limit">
-          Neighborhood · {positions.size} of {r.files.length} files
+          Direct links · {positions.size} of {r.files.length} files
         </small>
       )}
     </div>

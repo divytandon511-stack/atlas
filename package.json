@@ -12,7 +12,7 @@
     "extension": "esbuild extension/activate.ts extension/analyzer.ts --platform=node --bundle --external:vscode --out-extension:.js=.cjs --outdir=extension/dist && esbuild extension/studio.tsx --bundle --minify --loader:.woff=dataurl --loader:.woff2=dataurl --outfile=extension/dist/studio.js",
     "portable": "npm run build && node scripts/portable.mjs",
     "browser": "playwright test",
-    "package:vsix": "npm run extension && cd extension && npx --yes @vscode/vsce@4.1.1 package --no-dependencies --skip-license -o ../Atlas-0.2.0.vsix"
+    "package:vsix": "npm run extension && cd extension && npx --yes @vscode/vsce@4.1.1 package --no-dependencies --skip-license -o ../Atlas-0.2.1.vsix"
   },
   "dependencies": {
     "@dagrejs/dagre": "^3.1.5",

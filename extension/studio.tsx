@@ -43,7 +43,9 @@ function Studio() {
     [status, setStatus] = useState("Indexing…"),
     [name, title] = useState("Workspace"),
     [query, search] = useState(""),
-    [focus, toggle] = useState(false);
+    [manual, toggle] = useState<boolean>(),
+    [filter, setFilter] = useState("");
+  const focus = manual ?? (r?.files.length ?? 0) > 16;
   const [diff, change] = useState<
       ReturnType<typeof compare> & { labels: string[] }
     >(),
@@ -54,6 +56,8 @@ function Studio() {
   useEffect(() => {
     function on({ data: m }: MessageEvent) {
       if (m.reset) {
+        toggle(undefined);
+        setFilter("");
         setReport(undefined);
         change(undefined);
         respond(undefined);
@@ -63,7 +67,10 @@ function Studio() {
       }
       if (m.status) setStatus(m.status);
       if (m.name) title(m.name);
-      if (m.tab) go(m.tab);
+      if (m.tab) {
+        go(m.tab);
+        if (m.tab === "routes") setFilter("");
+      }
       if (m.selected) pick(m.selected);
       if (m.diff) change(m.diff);
       if ("busyGit" in m) loading(m.busyGit);
@@ -106,6 +113,14 @@ function Studio() {
     r?.files.flatMap((file) =>
       file.routes.map((t) => ({ ...t, file: file.path })),
     ) ?? [];
+  const groups = [
+    ...Map.groupBy(routes, (t) => t.verb + " " + t.path).entries(),
+  ];
+  const match = (value: string) =>
+    value.toLowerCase().includes(filter.trim().toLowerCase());
+  const visible = groups.filter(
+    ([label, items]) => match(label) || items.some((t) => match(t.file)),
+  );
   const hits =
     query &&
     r?.files
@@ -279,47 +294,65 @@ function Studio() {
           {tab === "routes" && (
             <>
               <div className="eyebrow">Request journeys</div>
-              <h2>{routes.length} API routes</h2>
+              <h2>
+                {groups.length} endpoints · {routes.length} registrations
+              </h2>
+              <input
+                type="search"
+                aria-label="Filter routes and models"
+                placeholder="Filter by path, method, file or Prisma model…"
+                value={filter}
+                onChange={(e) => setFilter(e.target.value)}
+              />
+              {filter &&
+                !visible.length &&
+                !r.schema.some((m) => match(m.name)) && <p>No matches</p>}
               <p>
                 Static handler calls in source order. Dotted steps have no
                 resolved body. Express-style literal paths only.
               </p>
-              {routes.map((t, i) => (
-                <div className="card" key={i}>
-                  <strong>
-                    {t.verb} {t.path}
-                  </strong>
-                  {link(t.file, t.line)}
-                  {t.journeys.map((chain, j) => (
-                    <div key={j}>
-                      {chain.map((step, n) => (
-                        <div
-                          className={step.resolved ? "step" : "step unknown"}
-                          style={{ marginLeft: step.depth * 14 }}
-                          key={n}
-                        >
-                          {link(
-                            step.target,
-                            step.line,
-                            step.name + " · " + base(step.target),
-                          )}
+              {visible.map(([label, items]) => (
+                <div className="card" key={label}>
+                  <strong>{label}</strong>
+                  {items.map((t, i) => (
+                    <div key={i}>
+                      {link(t.file, t.line)}
+                      {t.journeys.map((chain, j) => (
+                        <div key={j}>
+                          {chain.map((step, n) => (
+                            <div
+                              className={
+                                step.resolved ? "step" : "step unknown"
+                              }
+                              style={{ marginLeft: step.depth * 14 }}
+                              key={n}
+                            >
+                              {link(
+                                step.target,
+                                step.line,
+                                step.name + " · " + base(step.target),
+                              )}
+                            </div>
+                          ))}
                         </div>
                       ))}
                     </div>
                   ))}
                 </div>
               ))}
-              {r.schema.length > 0 && <h2>Prisma models</h2>}
-              {r.schema.map((m) => (
-                <div className="card" key={m.path + m.name}>
-                  {link(m.path, 1, m.name)}
-                  {m.fields.map((s) => (
-                    <p key={s.name}>
-                      {s.name} {s.relation ? "→" : "·"} {s.type}
-                    </p>
-                  ))}
-                </div>
-              ))}
+              {r.schema.some((m) => match(m.name)) && <h2>Prisma models</h2>}
+              {r.schema
+                .filter((m) => match(m.name))
+                .map((m) => (
+                  <div className="card" key={m.path + m.name}>
+                    {link(m.path, m.line, m.name)}
+                    {m.fields.map((s) => (
+                      <p key={s.name}>
+                        {s.name} {s.relation ? "→" : "·"} {s.type}
+                      </p>
+                    ))}
+                  </div>
+                ))}
             </>
           )}
           {tab === "health" && (

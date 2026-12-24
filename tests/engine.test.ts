@@ -59,3 +59,13 @@ test("follows a handler into a recursive service and stops", () => {
     ["main.ts", "service.ts", "service.ts"],
   );
 });
+test("Prisma source lines survive comments and blank lines", () => {
+  const r = fixture({
+    "schema.prisma":
+      "// schema\nmodel One {\n id Int @id\n}\n\nmodel Two {\n id Int @id\n}",
+  });
+  assert.deepEqual(
+    r.schema.map((m) => m.line),
+    [2, 6],
+  );
+});
