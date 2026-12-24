@@ -25,7 +25,7 @@ const paths = git("ls-files", "-z")
 const bytes = paths.reduce((n, p) => n + lstatSync(resolve(root, p)).size, 0);
 console.log(root, git("rev-parse", "HEAD"), scope || ".", paths.length, bytes);
 assert(
-  paths.length <= 3500 && bytes <= 16e6,
+  paths.length <= 25000 && bytes <= 192e6,
   "Choose a source folder as second argument",
 );
 const files = paths.map((path) => ({

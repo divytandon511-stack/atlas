@@ -109,6 +109,12 @@ function Studio() {
     );
   }
   const affected = r ? [...distances(selected, r.back)].slice(1) : [];
+  const direct = new Map<string, number>(),
+    inferred = new Set<string>();
+  for (const l of r?.links ?? []) {
+    if (l.to === selected) direct.set(l.from, l.line);
+    if (l.from === selected && l.inferred) inferred.add(l.to);
+  }
   const routes =
     r?.files.flatMap((file) =>
       file.routes.map((t) => ({ ...t, file: file.path })),
@@ -220,6 +226,11 @@ function Studio() {
             toggle={() => toggle(!focus)}
           />
           <div className="detail">
+            {r.overview && (
+              <button className="entry" onClick={() => send("scope")}>
+                Overview · Choose folder for calls &amp; exports ↗
+              </button>
+            )}
             <div className="eyebrow">Selected module</div>
             <h2>
               <Box />
@@ -235,7 +246,7 @@ function Studio() {
                 <small>Lines</small>
               </div>
               <div>
-                {f.exports}
+                {r.overview ? "—" : f.exports}
                 <small>Exports</small>
               </div>
               <div>
@@ -260,12 +271,25 @@ function Studio() {
                     key={p}
                     onClick={() => select(p)}
                   >
-                    <span>{base(p)}</span>
+                    <span>
+                      {base(p)}
+                      {k === "forward" && inferred.has(p) ? " · inferred" : ""}
+                    </span>
                     <ChevronRight />
                   </button>
                 ))}
               </div>
             ))}
+            {f.dynamic > 0 && (
+              <>
+                <h4>Runtime paths</h4>
+                {f.unknownLines.map((line, i) => (
+                  <div key={i}>
+                    {link(selected, line, "Inspect expression")}
+                  </div>
+                ))}
+              </>
+            )}
             <h4>Symbols</h4>
             {f.symbols.slice(0, 80).map((s, i) => (
               <div key={i}>{link(selected, s.line, s.name)}</div>
@@ -281,17 +305,14 @@ function Studio() {
               {link(selected)}
               <p>
                 {affected.length} files depend on this module through imports.
-                Reachability includes type references and is an estimate of
-                potential impact.
+                Reachability includes type references and inferred alternatives
+                and is an estimate of potential impact.
               </p>
-              {affected.map(([path, n]) => (
+              {affected.length > 300 && <p>Showing the nearest 300 files.</p>}
+              {affected.slice(0, 300).map(([path, n]) => (
                 <div className="card" key={path}>
                   <small>{n === 1 ? "Direct" : n + " hops"}</small>
-                  {link(
-                    path,
-                    r.links.find((l) => l.from === path && l.to === selected)
-                      ?.line,
-                  )}
+                  {link(path, direct.get(path))}
                 </div>
               ))}
             </>
@@ -389,7 +410,7 @@ function Studio() {
                 .filter((x) => x.dynamic || x.missed.length)
                 .map((x) => (
                   <div className="card" key={x.path}>
-                    {link(x.path)}
+                    {link(x.path, x.unknownLines[0])}
                     <small>
                       {x.dynamic} dynamic · {x.missed.join(", ")}
                     </small>

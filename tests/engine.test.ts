@@ -69,3 +69,40 @@ test("Prisma source lines survive comments and blank lines", () => {
     [2, 6],
   );
 });
+test("finite dynamic expressions provide source evidence without evaluation", () => {
+  const r = fixture({
+    "main.ts":
+      "const page = flag ? 'a':'b';\nimport(`./${page}`);\nrequire('./'+'c');\nimport(load());\nimport(flag?'./a':unknownPath)",
+    "a.ts": "",
+    "b.ts": "",
+    "c.ts": "",
+  });
+  assert.deepEqual(
+    r.links.map((l) => [l.to, l.line, l.inferred]),
+    [
+      ["a.ts", 2, true],
+      ["b.ts", 2, true],
+      ["c.ts", 3, true],
+    ],
+  );
+  assert.deepEqual(r.files[0].unknownLines, [4, 5]);
+});
+test("mutable values, oversized combinations and recursive bindings are unknown", () => {
+  const r = fixture({
+    "a.ts":
+      "let p='./x';import(p);const a=a;import(a);import(" +
+      Array(5).fill("(x?'0':'1')").join("+") +
+      ")",
+  });
+  assert.equal(r.files[0].dynamic, 3);
+});
+test("large workspace switches to overview without losing cross-package references", () => {
+  const r = analyze(
+    Array.from({ length: 3800 }, (_, i) => ({
+      path: "pkg/" + i + ".ts",
+      text: "import './" + ((i + 1) % 3800) + "'",
+    })),
+  );
+  assert.equal(r.overview, true);
+  assert.equal(r.cycles[0].length, 3800);
+});

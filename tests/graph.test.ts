@@ -87,3 +87,12 @@ test("multiline references land on the module specifier", () => {
     [3, 5],
   );
 });
+test("deep dependency chains do not exhaust the stack", () => {
+  const g = new Map(
+    Array.from({ length: 25000 }, (_, i) => [
+      String(i),
+      new Set([String((i + 1) % 25000)]),
+    ]),
+  );
+  assert.equal(cycles(g)[0].length, 25000);
+});

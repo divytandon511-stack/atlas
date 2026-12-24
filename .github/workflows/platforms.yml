@@ -1,0 +1,28 @@
+name: Atlas platform checks
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/atlas-scale]
+permissions:
+  contents: read
+jobs:
+  editor:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm run check
+      - if: runner.os == 'Linux'
+        run: xvfb-run -a node tests/platform.mjs
+      - if: runner.os == 'Windows'
+        run: node tests/platform.mjs

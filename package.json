@@ -12,7 +12,7 @@
     "extension": "esbuild extension/activate.ts extension/analyzer.ts --platform=node --bundle --external:vscode --out-extension:.js=.cjs --outdir=extension/dist && esbuild extension/studio.tsx --bundle --minify --loader:.woff=dataurl --loader:.woff2=dataurl --outfile=extension/dist/studio.js",
     "portable": "npm run build && node scripts/portable.mjs",
     "browser": "playwright test",
-    "package:vsix": "npm run extension && node scripts/notices.mjs && cd extension && ../packaging/node_modules/.bin/vsce package --allow-missing-repository --no-dependencies -o ../Atlas-0.3.0.vsix"
+    "package:vsix": "npm run extension && node scripts/notices.mjs && cd extension && ../packaging/node_modules/.bin/vsce package --allow-missing-repository --no-dependencies -o ../Atlas-0.4.0.vsix"
   },
   "dependencies": {
     "@dagrejs/dagre": "^3.1.5",
@@ -30,6 +30,7 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@types/vscode": "^1.150.0",
+    "@vscode/test-electron": "^4.0.0",
     "esbuild": "^0.28.2",
     "prettier": "^3.10.3",
     "vite": "^8.4.6"

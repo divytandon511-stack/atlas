@@ -6,7 +6,7 @@ Explore imports, inspect source-linked API journeys and estimate downstream impa
 
 ## Start in the editor
 
-1. Install the VSIX with **Extensions → Install from VSIX…** or run `code --install-extension Atlas-0.3.0.vsix`.
+1. Install the VSIX with **Extensions → Install from VSIX…** or run `code --install-extension Atlas-0.4.0.vsix`.
 2. Open a trusted local project. Select the Atlas activity icon or run **Atlas: Open Architecture Map**.
 3. Select a module to inspect dependencies. Select it again to open the file. Use **Review impact** for the reverse import graph.
 4. Try **Routes** on an Express project or **Git** to compare two committed revisions without changing your checkout.

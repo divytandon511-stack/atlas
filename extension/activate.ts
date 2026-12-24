@@ -131,10 +131,10 @@ export function activate(ctx: v.ExtensionContext) {
       const uris = await v.workspace.findFiles(
         new v.RelativePattern(v.Uri.joinPath(base.uri, scope), glob),
         "**/{.*,node_modules,dist,build,coverage,out,target,vendor}/**",
-        3501,
+        25001,
       );
-      if (uris.length > 3500)
-        throw Error("Over 3,500 files. Use Atlas: Choose Source Folder");
+      if (uris.length > 25000)
+        throw Error("Over 25,000 files. Use Atlas: Choose Source Folder");
       const next = new Map<string, v.Uri>(),
         files: Input[] = [],
         open = new Map(
@@ -142,6 +142,11 @@ export function activate(ctx: v.ExtensionContext) {
         );
       let bytes = 0;
       for (let i = 0; i < uris.length; i += 24) {
+        if (i % 960 === 0) {
+          status = "Reading " + i + " / " + uris.length;
+          send({ status });
+          trees.fire();
+        }
         if (id !== revision || disposed) return;
         await Promise.all(
           uris.slice(i, i + 24).map(async (u) => {
@@ -152,21 +157,25 @@ export function activate(ctx: v.ExtensionContext) {
               (await realpath(u.fsPath)) !== join(real, path)
             )
               return;
-            if ((await v.workspace.fs.stat(u)).size > 1e6)
-              throw Error("File over 1 MB. Use Atlas: Choose Source Folder.");
+            if ((await v.workspace.fs.stat(u)).size > 4e6)
+              throw Error("File over 4 MB. Use Atlas: Choose Source Folder.");
             const text =
               open.get(u.toString())?.getText() ??
               new TextDecoder().decode(await v.workspace.fs.readFile(u));
             if (
-              Buffer.byteLength(text) > 1e6 ||
-              (bytes += Buffer.byteLength(text)) > 16e6
+              Buffer.byteLength(text) > 4e6 ||
+              (bytes += Buffer.byteLength(text)) > 192e6
             )
-              throw Error("Over 16 MB. Use Atlas: Choose Source Folder");
+              throw Error("Over 192 MB. Use Atlas: Choose Source Folder");
             files.push({ path, text });
             next.set(path, u);
           }),
         );
       }
+      if (id !== revision || disposed) return;
+      status = "Analyzing " + files.length + " inputs…";
+      send({ status });
+      trees.fire();
       const r = await run<Report>({
         mode: "index",
         scope,
@@ -190,7 +199,10 @@ export function activate(ctx: v.ExtensionContext) {
       status = r.files.length
         ? r.files.length + " files · " + r.links.length + " imports"
         : "No JavaScript or TypeScript in this folder";
+      if (r.overview)
+        status += " · Overview · choose a folder for call analysis";
     } catch (e) {
+      if (id !== revision || disposed) return;
       status = String(e);
       report = undefined;
       paths.clear();
@@ -551,7 +563,15 @@ export function activate(ctx: v.ExtensionContext) {
     watcher.onDidCreate(schedule),
     watcher.onDidDelete(schedule),
     v.workspace.onDidChangeTextDocument((e) => {
-      if (e.contentChanges.length) schedule(e.document.uri);
+      if (!e.contentChanges.length) return;
+      if (report?.overview && paths.has(key(e.document.uri))) {
+        status = "Overview · Save or refresh to update the map";
+        send({ status });
+        trees.fire();
+        diagnostics();
+        return;
+      }
+      schedule(e.document.uri);
     }),
     v.workspace.onDidCloseTextDocument((d) => schedule(d.uri)),
     v.workspace.onDidSaveTextDocument((d) => schedule(d.uri)),

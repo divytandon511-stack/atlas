@@ -1,3 +1,4 @@
+import { candidates } from "./dynamic.ts";
 import ts from "typescript";
 type Step = {
   name: string;
@@ -6,8 +7,8 @@ type Step = {
   depth: number;
   resolved: boolean;
 };
-export function parse(source: ts.SourceFile, checker: ts.TypeChecker) {
-  const imports: { spec: string; line: number }[] = [],
+export function parse(source: ts.SourceFile, checker?: ts.TypeChecker) {
+  const imports: { spec: string; line: number; inferred?: boolean }[] = [],
     symbols: { name: string; line: number; kind: string; exported: boolean }[] =
       [],
     calls: {
@@ -23,15 +24,17 @@ export function parse(source: ts.SourceFile, checker: ts.TypeChecker) {
       handlers: string[];
       journeys: Step[][];
     }[] = [];
+  const unknownLines: number[] = [];
   let dynamic = 0,
     branches = 0;
   const line = (node: ts.Node) =>
     source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
-  const mod = checker.getSymbolAtLocation(source);
+  const mod = checker?.getSymbolAtLocation(source);
   const exported = new Set(
-    mod ? checker.getExportsOfModule(mod).map((s) => s.name) : [],
+    mod && checker ? checker.getExportsOfModule(mod).map((s) => s.name) : [],
   );
   function definition(expr: ts.Node) {
+    if (!checker) return;
     let sym = checker.getSymbolAtLocation(
       ts.isPropertyAccessExpression(expr) ? expr.name : expr,
     );
@@ -133,7 +136,15 @@ export function parse(source: ts.SourceFile, checker: ts.TypeChecker) {
       ) {
         if (a && ts.isStringLiteralLike(a))
           imports.push({ spec: a.text, line: line(a) });
-        else dynamic++;
+        else {
+          const choices = a ? candidates(a, checker) : [];
+          if (!choices.length) {
+            dynamic++;
+            unknownLines.push(line(n));
+          }
+          for (const spec of choices)
+            imports.push({ spec, line: line(a), inferred: true });
+        }
       } else {
         if (
           ts.isPropertyAccessExpression(expr) &&
@@ -174,6 +185,7 @@ export function parse(source: ts.SourceFile, checker: ts.TypeChecker) {
     calls,
     routes,
     dynamic,
+    unknownLines,
     branches,
     exports: exported.size,
     lines: source.getLineStarts().length,

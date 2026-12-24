@@ -5,7 +5,7 @@ export function snapshot(root: string, sha: string, scope = "") {
   const git = (args: string[], input?: string) =>
     execFileSync("git", ["-C", root, ...args], {
       input,
-      maxBuffer: 24000000,
+      maxBuffer: 210000000,
       timeout: 25000,
       stdio: ["pipe", "pipe", "pipe"],
     });
@@ -23,9 +23,9 @@ export function snapshot(root: string, sha: string, scope = "") {
         : [];
     });
   if (
-    entries.length > 3500 ||
-    entries.some((e) => e.size > 1e6) ||
-    entries.reduce((n, e) => n + e.size, 0) > 16e6
+    entries.length > 25000 ||
+    entries.some((e) => e.size > 4e6) ||
+    entries.reduce((n, e) => n + e.size, 0) > 192e6
   )
     throw Error("Commit exceeds Atlas source limits");
   const data = git(

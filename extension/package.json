@@ -2,7 +2,7 @@
   "name": "atlas-local-map",
   "displayName": "Atlas · Codebase Intelligence",
   "publisher": "DivyTandon18",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "engines": {
     "vscode": "^1.90.0"
   },
