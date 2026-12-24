@@ -33,6 +33,6 @@ Separately, isolated VS Code extension hosts loaded source-only fixtures copied 
 
 - Run npm ci at the root and npm ci --prefix packaging to install the pinned packaging tools.
 - Run npm run check, npm run portable, npm run browser and npm run package:vsix. Verify the VSIX with unzip -t and install it into a test profile.
-- Confirm ownership of the exact publisher ID in the [Marketplace management portal](https://marketplace.visualstudio.com/manage). The current identifier is divytandon511-stack. If it changes, update extension/package.json, rebuild and reinstall. A different publisher creates a different extension identity.
+- Confirm ownership of the exact publisher ID in the [Marketplace management portal](https://marketplace.visualstudio.com/manage). The current identifier is DivyTandon18. If it changes, update extension/package.json, rebuild and reinstall. A different publisher creates a different extension identity.
 - Review the extension README, license notice and third-party notices before releasing. The repository remains private. The public manifest intentionally omits its private URL.
 - Only upload after authorizing publication. Keep credentials out of the repository. See the [VS Code publishing guide](https://code.visualstudio.com/api/working-with-extensions/publishing-extension).
