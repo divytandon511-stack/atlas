@@ -1,0 +1,5 @@
+Atlas · Codebase Intelligence
+
+All rights reserved in the original Atlas code. This notice does not grant an
+open-source license. The bundled third-party components retain their own
+licenses and notices as reproduced in ThirdPartyNotices.txt.

@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { analyze, excluded, supported } from "../core/analyze.ts";
-export function snapshot(root: string, sha: string) {
+export function snapshot(root: string, sha: string, scope = "") {
   if (!/^[a-f0-9]{40,64}$/.test(sha)) throw Error("Invalid commit");
   const git = (args: string[], input?: string) =>
     execFileSync("git", ["-C", root, ...args], {
@@ -14,14 +14,18 @@ export function snapshot(root: string, sha: string) {
     .split("\0")
     .flatMap((row) => {
       const m = row.match(/^100\d+ blob ([0-9a-f]+)\s+(\d+)\t([\s\S]+)$/);
-      return m && supported.test(m[3]) && !excluded.test(m[3])
+      return m &&
+        (!scope || m[3].startsWith(scope + "/")) &&
+        (supported.test(m[3]) ||
+          /(^|\/)package\.json$|^tsconfig\.json$/.test(m[3])) &&
+        !excluded.test(m[3])
         ? [{ sha: m[1], size: Number(m[2]), path: m[3] }]
         : [];
     });
   if (
-    entries.length > 2000 ||
+    entries.length > 3500 ||
     entries.some((e) => e.size > 1e6) ||
-    entries.reduce((n, e) => n + e.size, 0) > 12e6
+    entries.reduce((n, e) => n + e.size, 0) > 16e6
   )
     throw Error("Commit exceeds Atlas source limits");
   const data = git(
@@ -45,13 +49,13 @@ export function snapshot(root: string, sha: string) {
     }),
   );
   return {
-    files: entries,
+    files: entries.filter((e) => supported.test(e.path)),
     edges: [...new Set(r.links.map((l) => l.from + " → " + l.to))],
     cycles: r.cycles.length,
   };
 }
-export function compare(root: string, refs: string[]) {
-  const [a, b] = refs.map((ref) => snapshot(root, ref));
+export function compare(root: string, refs: string[], scope = "") {
+  const [a, b] = refs.map((ref) => snapshot(root, ref, scope));
   function minus(x: string[], y: string[]) {
     const seen = new Set(y);
     return x.filter((s) => !seen.has(s));

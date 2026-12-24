@@ -3,9 +3,11 @@ import { analyze } from "../core/analyze.ts";
 import { distances } from "../core/graph.ts";
 import { compare } from "./compare.ts";
 if (workerData.mode === "compare")
-  parentPort!.postMessage(compare(workerData.root, workerData.refs));
+  parentPort!.postMessage(
+    compare(workerData.root, workerData.refs, workerData.scope),
+  );
 else if (workerData.mode === "index")
-  parentPort!.postMessage(analyze(workerData.files));
+  parentPort!.postMessage(analyze(workerData.files, workerData.scope));
 else {
   const { files, selected, impact } = workerData;
   const report = analyze(files);

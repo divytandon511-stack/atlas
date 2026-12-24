@@ -6,14 +6,16 @@ Explore imports, inspect source-linked API journeys and estimate downstream impa
 
 ## Start in the editor
 
-1. Install the VSIX with **Extensions → Install from VSIX…** or run `code --install-extension Atlas-0.2.1.vsix`.
+1. Install the VSIX with **Extensions → Install from VSIX…** or run `code --install-extension Atlas-0.3.0.vsix`.
 2. Open a trusted local project. Select the Atlas activity icon or run **Atlas: Open Architecture Map**.
 3. Select a module to inspect dependencies. Select it again to open the file. Use **Review impact** for the reverse import graph.
 4. Try **Routes** on an Express project or **Git** to compare two committed revisions without changing your checkout.
 
-The worker re-indexes after a 650 ms pause in edits, including unsaved buffers. The map focuses on neighboring files for workspaces over 80 source files. CodeLens shows counts of resolved calls. A diagnostic appears on edited files with three or more downstream modules. This estimates potential impact from imports. It cannot predict whether a change breaks behavior.
+The worker re-indexes after a 650 ms pause (1.8 seconds above 500 source files) in edits, including unsaved buffers. The map focuses on neighboring files for workspaces over 80 source files. CodeLens shows counts of resolved calls. A diagnostic appears on edited files with three or more downstream modules. This estimates potential impact from imports. It cannot predict whether a change breaks behavior.
 
 **Ask Atlas** is optional. A submitted question and up to four matching source excerpts go to the local Ollama endpoint at `127.0.0.1:11434` with `llama3.2:latest`. The response includes links to the retrieved evidence. Verify AI suggestions against the code.
+
+For larger repositories, use **Atlas → Choose source folder**. The editor caps a single scan at 3,500 candidates including manifests, 16 MB total and 1 MB per file. Atlas reads root tsconfig path mappings and conventional local package entries. Source outside the selected folder is excluded. See the [pinned benchmark results and release checklist](docs/VALIDATION.md).
 
 ## Build the extension
 
@@ -21,6 +23,7 @@ Use Node 24.12+ and npm. From this repository run the following commands.
 
 ```sh
 npm ci
+npm ci --prefix packaging
 npm run check
 npm run package:vsix
 ```

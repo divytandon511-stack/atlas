@@ -2,13 +2,16 @@
   "name": "atlas-local-map",
   "displayName": "Atlas · Codebase Intelligence",
   "publisher": "divytandon511-stack",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "engines": {
     "vscode": "^1.90.0"
   },
   "main": "./dist/activate.cjs",
   "capabilities": {
     "untrustedWorkspaces": {
+      "supported": false
+    },
+    "virtualWorkspaces": {
       "supported": false
     }
   },
@@ -50,6 +53,10 @@
       {
         "command": "atlas.review",
         "title": "Atlas: Review Change Impact"
+      },
+      {
+        "command": "atlas.scope",
+        "title": "Atlas: Choose Source Folder"
       }
     ],
     "menus": {
@@ -75,6 +82,13 @@
           "command": "atlas.refresh",
           "when": "view == atlas.workspace",
           "group": "navigation"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "atlas.scope",
+          "when": "explorerResourceIsFolder && resourceScheme == file",
+          "group": "navigation@100"
         }
       ]
     },
@@ -113,15 +127,29 @@
   },
   "description": "Local architecture maps, impact analysis, route traces and Git comparisons for JavaScript and TypeScript.",
   "activationEvents": [
-    "onStartupFinished"
+    "onLanguage:javascript",
+    "onLanguage:typescript",
+    "onLanguage:javascriptreact",
+    "onLanguage:typescriptreact"
   ],
   "categories": [
     "Visualization",
     "Other"
   ],
-  "repository": {
-    "type": "git",
-    "url": "https://github.com/divytandon511-stack/atlas.git"
+  "license": "SEE LICENSE IN LICENSE.txt",
+  "icon": "icon.png",
+  "galleryBanner": {
+    "color": "#171425",
+    "theme": "dark"
   },
-  "license": "UNLICENSED"
+  "keywords": [
+    "dependency graph",
+    "architecture",
+    "typescript",
+    "javascript",
+    "code navigation",
+    "impact analysis",
+    "git",
+    "local AI"
+  ]
 }

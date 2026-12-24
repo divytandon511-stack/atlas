@@ -33,3 +33,57 @@ test("Vite query suffixes and exact filenames", () => {
   ]);
   assert.equal(r.links[0].to, "src/worker.ts");
 });
+test("root imports resolve to the top-level index", () => {
+  const r = analyze([
+    {
+      path: "test/x/app.js",
+      text: "require('../..');require('../../');require('../../../')",
+    },
+    { path: "index.js", text: "module.exports={}" },
+  ]);
+  assert.deepEqual(
+    r.links.map((e) => e.to),
+    ["index.js", "index.js"],
+  );
+  assert.deepEqual(r.files[0].missed, ["../../../"]);
+});
+test("local packages and tsconfig wildcard paths support cross-file calls", () => {
+  const r = analyze([
+    {
+      path: "tsconfig.json",
+      text: '{"compilerOptions":{"paths":{"@demo/*":["./packages/*/src"]}}}',
+    },
+    { path: "packages/a/package.json", text: '{"name":"pkg-a"}' },
+    { path: "packages/a/src/index.ts", text: "export function run(){}" },
+    {
+      path: "app.ts",
+      text: "import {run} from '@demo/a'; import 'pkg-a'; run()",
+    },
+  ]);
+  assert.equal(r.links.length, 2);
+  assert.equal(r.files[1].calls[0].target, "packages/a/src/index.ts");
+});
+test("scoped imports distinguish out-of-folder edges and missing source", () => {
+  const r = analyze(
+    [
+      {
+        path: "src/app/start.ts",
+        text: "import '../other';import './lost';import './App.svelte'",
+      },
+    ],
+    "src/app",
+  );
+  assert.deepEqual(r.files[0].outside, ["../other"]);
+  assert.deepEqual(r.files[0].missed, ["./lost"]);
+  assert.deepEqual(r.files[0].assets, ["./App.svelte"]);
+});
+test("multiline references land on the module specifier", () => {
+  const r = analyze([
+    { path: "a.ts", text: "export {\n run\n} from './b'\nrequire(\n './b'\n)" },
+    { path: "b.ts", text: "export function run(){}" },
+  ]);
+  assert.deepEqual(
+    r.links.map((l) => l.line),
+    [3, 5],
+  );
+});

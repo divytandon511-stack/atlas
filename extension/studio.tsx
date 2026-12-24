@@ -200,7 +200,12 @@ function Studio() {
         ))}
       </nav>
       {!r || !f ? (
-        <div className="empty">{status}</div>
+        <div className="empty">
+          {status}
+          <button className="primary" onClick={() => send("scope")}>
+            Choose source folder
+          </button>
+        </div>
       ) : tab === "open" ? (
         <div className="viewport">
           <MapView
@@ -366,9 +371,19 @@ function Studio() {
                   ))}
                 </div>
               ))}
+              {r.files.some((x) => x.outside.length > 0) && (
+                <p>
+                  {r.files.reduce((n, f) => n + f.outside.length, 0)} relative
+                  imports leave the selected folder. Change impact and cycle
+                  results apply only within this folder.
+                </p>
+              )}
               <h3>Unresolved imports</h3>
               {!r.files.some((x) => x.dynamic || x.missed.length) && (
-                <p>No unresolved relative or dynamic paths detected.</p>
+                <p>
+                  No unresolved relative or dynamic paths detected inside this
+                  scope.
+                </p>
               )}
               {r.files
                 .filter((x) => x.dynamic || x.missed.length)

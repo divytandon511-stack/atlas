@@ -8,11 +8,13 @@ import { randomBytes } from "node:crypto";
 import type { Report, Input } from "../core/analyze.ts";
 import { distances } from "../core/graph.ts";
 import { ask } from "./assistant.ts";
-const glob = "**/*.{js,mjs,cjs,jsx,ts,mts,cts,tsx,prisma}";
+const glob =
+  "**/{*.js,*.mjs,*.cjs,*.jsx,*.ts,*.mts,*.cts,*.tsx,*.prisma,package.json,tsconfig.json}";
 const skip =
-  /(^|\/)(\.[^/]+|node_modules|dist|build|coverage|out|vendor|target)(\/|$)|\.min\.js$|\.d\.ts$/;
+  /(^|\/)(\.[^/]+|node_modules|dist|build|coverage|out|vendor|target)(\/|$)|\.min\.js$/;
 const pages = ["open", "review", "routes", "health", "compare", "ask"];
 export function activate(ctx: v.ExtensionContext) {
+  let scope = "";
   const active = () => v.window.activeTextEditor?.document.uri;
   const folder = (): v.WorkspaceFolder | undefined => {
     const u = active();
@@ -65,14 +67,15 @@ export function activate(ctx: v.ExtensionContext) {
   }
   function update() {
     trees.fire();
+    if (!ready) return;
     send({ status });
     if (report)
       send({
-        name: root?.name,
+        name: scope || root?.name,
         selected: chosen,
         report: {
           ...report,
-          files: report.files.map(({ text, ...f }) => f),
+          files: report.files.map(({ text, calls, imports, ...f }) => f),
           back: [...report.back].map(([p, s]) => [p, [...s]]),
           forward: [...report.forward].map(([p, s]) => [p, [...s]]),
         },
@@ -116,6 +119,7 @@ export function activate(ctx: v.ExtensionContext) {
       report = undefined;
       paths.clear();
       chosen = "";
+      scope = "";
       send({ reset: true });
     }
     root = base;
@@ -125,12 +129,12 @@ export function activate(ctx: v.ExtensionContext) {
     try {
       const real = await realpath(base.uri.fsPath);
       const uris = await v.workspace.findFiles(
-        new v.RelativePattern(base, glob),
+        new v.RelativePattern(v.Uri.joinPath(base.uri, scope), glob),
         "**/{.*,node_modules,dist,build,coverage,out,target,vendor}/**",
-        2001,
+        3501,
       );
-      if (uris.length > 2000)
-        throw Error("Open a smaller folder (2,000 files maximum)");
+      if (uris.length > 3500)
+        throw Error("Over 3,500 files. Use Atlas: Choose Source Folder");
       const next = new Map<string, v.Uri>(),
         files: Input[] = [],
         open = new Map(
@@ -144,19 +148,20 @@ export function activate(ctx: v.ExtensionContext) {
             const path = key(u);
             if (
               skip.test(path) ||
+              (path.endsWith("tsconfig.json") && path !== "tsconfig.json") ||
               (await realpath(u.fsPath)) !== join(real, path)
             )
               return;
             if ((await v.workspace.fs.stat(u)).size > 1e6)
-              throw Error("File over 1 MB. Open a smaller source folder.");
+              throw Error("File over 1 MB. Use Atlas: Choose Source Folder.");
             const text =
               open.get(u.toString())?.getText() ??
               new TextDecoder().decode(await v.workspace.fs.readFile(u));
             if (
               Buffer.byteLength(text) > 1e6 ||
-              (bytes += Buffer.byteLength(text)) > 12e6
+              (bytes += Buffer.byteLength(text)) > 16e6
             )
-              throw Error("Source limit exceeded (12 MB total, 1 MB per file)");
+              throw Error("Over 16 MB. Use Atlas: Choose Source Folder");
             files.push({ path, text });
             next.set(path, u);
           }),
@@ -164,6 +169,7 @@ export function activate(ctx: v.ExtensionContext) {
       }
       const r = await run<Report>({
         mode: "index",
+        scope,
         files: files.sort((a, b) => a.path.localeCompare(b.path)),
       });
       if (id !== revision || disposed) return;
@@ -191,6 +197,7 @@ export function activate(ctx: v.ExtensionContext) {
       send({ reset: true });
     }
     if (!disposed) {
+      if (scope) status = scope + " · " + status;
       diagnostics();
       update();
       lenses.fire();
@@ -204,16 +211,22 @@ export function activate(ctx: v.ExtensionContext) {
     if (
       uri &&
       (!v.workspace.getWorkspaceFolder(uri) ||
-        !/\.(?:[cm]?[jt]sx?|prisma)$/i.test(uri.path) ||
+        (scope && !key(uri).startsWith(scope + "/")) ||
+        !/(?:\.(?:[cm]?[jt]sx?|prisma)|\/(?:package|tsconfig)\.json)$/i.test(
+          uri.path,
+        ) ||
         skip.test(key(uri)))
     )
       return;
     revision++;
     clearTimeout(timer);
-    timer = setTimeout(async () => {
-      await pending;
-      if (!disposed) await refresh();
-    }, 650);
+    timer = setTimeout(
+      async () => {
+        await pending;
+        if (!disposed) await refresh();
+      },
+      (report?.files.length ?? 0) > 500 ? 1800 : 650,
+    );
   }
   async function ensure() {
     if (!report || root !== folder()) {
@@ -281,6 +294,7 @@ export function activate(ctx: v.ExtensionContext) {
         mode: "compare",
         root: root.uri.fsPath,
         refs: [a.sha, b.sha],
+        scope,
       });
       send({ diff: { ...diff, labels: [a.label, b.label] } });
     } finally {
@@ -322,6 +336,8 @@ export function activate(ctx: v.ExtensionContext) {
           if (m.type === "jump" && paths.has(m.path))
             await open(m.path, m.line);
           if (m.type === "refresh") schedule();
+          if (m.type === "scope")
+            await v.commands.executeCommand("atlas.scope");
           if (m.type === "compare") await compare();
           if (m.type === "select" && report?.back.has(m.path)) chosen = m.path;
           if (
@@ -353,7 +369,7 @@ export function activate(ctx: v.ExtensionContext) {
       });
       web.html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${web.cspSource} 'unsafe-inline'; font-src data:; script-src 'nonce-${nonce}'"><link rel="stylesheet" href="${asset("studio.css")}"></head><body><div id="root"></div><script nonce="${nonce}" src="${asset("studio.js")}"></script></body></html>`;
     } else panel.reveal(panel.viewColumn);
-    if (!report) await refresh();
+    if (!report && !status.includes("Choose Source Folder")) await refresh();
     const r = report;
     if (!r) return;
     if (file && r.back.has(file)) chosen = file;
@@ -367,6 +383,7 @@ export function activate(ctx: v.ExtensionContext) {
     ["health", "Code health", "pulse"],
     ["compare", "Compare revisions", "git-compare"],
     ["ask", "Ask Atlas", "sparkle"],
+    ["scope", "Choose source folder", "folder-open"],
     ["refresh", "Refresh index", "refresh"],
   ];
   subscribe(
@@ -401,6 +418,50 @@ export function activate(ctx: v.ExtensionContext) {
     cmd(id, (file?: string) =>
       show(id, typeof file === "string" ? file : key(active())),
     );
+  cmd("scope", async (uri?: v.Uri) => {
+    const base = folder();
+    if (!base) return;
+    if (!uri) {
+      const action = await v.window.showQuickPick([
+        "Select subfolder",
+        "Entire workspace folder",
+      ]);
+      if (!action) return;
+      uri =
+        action === "Entire workspace folder"
+          ? base.uri
+          : (
+              await v.window.showOpenDialog({
+                canSelectFolders: true,
+                canSelectFiles: false,
+                canSelectMany: false,
+                defaultUri: base.uri,
+                openLabel: "Index folder",
+              })
+            )?.[0];
+    }
+    if (!uri) return;
+    const sub = relative(base.uri.fsPath, uri.fsPath).split("\\").join("/");
+    if (
+      uri.scheme !== "file" ||
+      sub.split("/").some((x) => x.startsWith(".")) ||
+      skip.test(sub) ||
+      (await realpath(uri.fsPath)) !==
+        join(await realpath(base.uri.fsPath), sub)
+    )
+      throw Error("Select a source folder inside the active workspace");
+    revision++;
+    clearTimeout(timer);
+    await pending;
+    root = base;
+    scope = sub;
+    report = undefined;
+    paths.clear();
+    chosen = "";
+    send({ reset: true });
+    await refresh();
+    return status;
+  });
   cmd("refresh", async () => {
     revision++;
     await pending;
@@ -446,7 +507,7 @@ export function activate(ctx: v.ExtensionContext) {
         onDidChangeCodeLenses: lenses.event,
         provideCodeLenses(doc) {
           const p = key(doc.uri),
-            f = report?.files.find((f) => f.path === p);
+            f = report?.back.has(p);
           if (
             !f ||
             !report ||

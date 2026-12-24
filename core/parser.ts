@@ -86,13 +86,16 @@ export function parse(source: ts.SourceFile, checker: ts.TypeChecker) {
       ) {
         const path = url.arguments?.[0];
         if (path && ts.isStringLiteralLike(path))
-          imports.push({ spec: path.text, line: line(n) });
+          imports.push({ spec: path.text, line: line(path) });
       }
     }
 
     if (ts.isImportDeclaration(n) || ts.isExportDeclaration(n)) {
       if (n.moduleSpecifier && ts.isStringLiteral(n.moduleSpecifier))
-        imports.push({ spec: n.moduleSpecifier.text, line: line(n) });
+        imports.push({
+          spec: n.moduleSpecifier.text,
+          line: line(n.moduleSpecifier),
+        });
     }
     if (
       ts.isIfStatement(n) ||
@@ -129,7 +132,7 @@ export function parse(source: ts.SourceFile, checker: ts.TypeChecker) {
         (ts.isIdentifier(expr) && expr.text === "require")
       ) {
         if (a && ts.isStringLiteralLike(a))
-          imports.push({ spec: a.text, line: line(n) });
+          imports.push({ spec: a.text, line: line(a) });
         else dynamic++;
       } else {
         if (

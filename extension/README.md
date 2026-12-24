@@ -1,10 +1,32 @@
 # Atlas · Codebase Intelligence
 
-Open a trusted local JS or TS workspace, select Atlas in the Activity Bar and choose Architecture map. Click a node to inspect it and click it again to open source. Imports and references are inferred statically. Type references, aliases and dynamic dispatch may differ from runtime behavior.
+Start with a source file. See its imports and dependents, follow a call to its definition, or check which modules a refactor could reach. Atlas analyzes JavaScript and TypeScript on your machine.
 
-- **Impact** follows reverse dependencies. CodeLens lists resolved call sites. Dirty files with at least three downstream modules get a review reminder. Configure `atlas.codeLens` and `atlas.impactWarnings` in settings.
-- **Routes** shows Express-style literal handler paths and Prisma models.
-- **Git** compares commits or branch tips from a Git workspace root without switching branches.
-- **Ask Atlas** sends the submitted question and up to four short excerpts to Ollama on 127.0.0.1 using llama3.2:latest. No hosted AI service is required. Verify the generated answer with the source links.
+## First map
 
-The extension reads the active workspace folder and includes unsaved source changes. Indexing runs in a worker with a 650 ms debounce. Limits are 2,000 files, 1 MB per file and 12 MB total. Large graphs use a focused neighborhood.
+1. Open a trusted local project. Choose **Atlas** in the Activity Bar, then **Architecture map**. You can also run **Atlas: Open Architecture Map** from the Command Palette.
+2. Select a node to inspect it. Select it again to open the file. Search for files or symbols from the top bar.
+3. Use **Impact** to follow imports in reverse. **CodeLens** lists resolved calls above their definitions. Files with unsaved changes and three or more downstream modules get a review reminder.
+4. For a large monorepo, right-click a folder in Explorer and choose **Atlas: Choose Source Folder**. Run that command again from the Command Palette to restore the whole workspace folder.
+
+## Explore the code
+
+- **Routes** groups literal Express-style routes by method and path, including repeated registrations. Filter by route or Prisma model and jump to the declaration.
+- **Health** lists circular import groups, unresolved paths and files with many branches.
+- **Git** compares two committed revisions in a local Git repository without switching branches. Open the repository root and install Git to use this feature.
+- **Ask Atlas** is optional. With Ollama running locally and the llama3.2:latest model installed, ask about the selected file. Check answers against the linked excerpts.
+
+## Local data and limits
+
+Atlas reads supported source files, including unsaved buffers, plus package manifests and root TypeScript path mappings. Analysis does not execute the indexed code. Atlas has no telemetry or hosted account requirement. Submitting a question sends your text and up to four source excerpts to Ollama at 127.0.0.1:11434. You control that service. Avoid including secrets in questions.
+
+One index covers up to 3,500 candidate files, 16 MB total and 1 MB per file. Hidden folders, common build outputs and symlinks are skipped. Re-indexing waits for a pause in edits. Large graphs show a limited neighborhood. Folder analysis excludes outside dependencies from impact and cycle calculations.
+
+Static references include type imports. Atlas supports conventional package entry points and simple path mappings. It cannot infer every bundler alias, generated module, runtime callback or dynamic import. It does not run or monitor your application. A missing reference is a reason to inspect the source.
+
+## Settings
+
+- `atlas.codeLens` controls inline caller counts and file impact links.
+- `atlas.impactWarnings` controls diagnostics for edited files.
+
+Both settings default to enabled. Restricted Mode and virtual workspaces are unsupported.
