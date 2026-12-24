@@ -1,0 +1,40 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { analyze } from "../core/analyze.ts";
+const fixture = (files: Record<string, string>) =>
+  analyze(Object.entries(files).map(([path, text]) => ({ path, text })));
+test("resolves named, aliased calls with evidence", () => {
+  const r = fixture({
+    "src/a.ts": "import {foo as run} from './b.js'\nrun()",
+    "src/b.ts": "export function foo(){}",
+  });
+  assert.equal(r.links[0].line, 1);
+  assert.deepEqual(r.files[0].calls, [
+    { name: "run", line: 2, target: "src/b.ts", definition: 1 },
+  ]);
+});
+test("barrels and cyclic dependencies", () => {
+  const r = fixture({
+    "a.ts": "export * from './b'",
+    "b/index.ts": "import '../a'",
+  });
+  assert.equal(r.cycles[0].length, 2);
+});
+test("distinguishes external packages, dynamic code and missing imports", () => {
+  const f = fixture({
+    "a.js":
+      "import('http');require('./lost'); import(choice); // require('./x')",
+  }).files[0];
+  assert.deepEqual(f.missed, ["./lost"]);
+  assert.equal(f.dynamic, 1);
+  assert.deepEqual(f.external, ["http"]);
+});
+test("Express routes and Prisma models", () => {
+  const r = fixture({
+    "app.ts": "router.post('/jobs', auth, create)",
+    "schema.prisma":
+      "model User {\nid Int @id\njobs Job[]\n}\nmodel Job {\nid Int @id\n}",
+  });
+  assert.deepEqual(r.files[0].routes[0].handlers, ["auth", "create"]);
+  assert.equal(r.schema[0].fields[1].relation, true);
+});
