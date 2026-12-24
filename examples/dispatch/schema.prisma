@@ -1,0 +1,12 @@
+model Shipment {
+  id          String  @id @default(cuid())
+  destination String
+  events      Event[]
+}
+
+model Event {
+  id         String   @id @default(cuid())
+  shipmentId String
+  shipment   Shipment @relation(fields: [shipmentId], references: [id])
+  label      String
+}

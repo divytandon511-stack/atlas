@@ -11,5 +11,5 @@
     "noEmit": true,
     "types": ["node", "vite/client"]
   },
-  "include": ["src", "core", "scripts", "tests"]
+  "include": ["src", "core", "scripts", "tests", "extension"]
 }

@@ -1,4 +1,11 @@
 import ts from "typescript";
+type Step = {
+  name: string;
+  target: string;
+  line: number;
+  depth: number;
+  resolved: boolean;
+};
 export function parse(source: ts.SourceFile, checker: ts.TypeChecker) {
   const imports: { spec: string; line: number }[] = [],
     symbols: { name: string; line: number; kind: string; exported: boolean }[] =
@@ -9,8 +16,13 @@ export function parse(source: ts.SourceFile, checker: ts.TypeChecker) {
       target: string;
       definition: number;
     }[] = [],
-    routes: { verb: string; path: string; line: number; handlers: string[] }[] =
-      [];
+    routes: {
+      verb: string;
+      path: string;
+      line: number;
+      handlers: string[];
+      journeys: Step[][];
+    }[] = [];
   let dynamic = 0,
     branches = 0;
   const line = (node: ts.Node) =>
@@ -19,7 +31,65 @@ export function parse(source: ts.SourceFile, checker: ts.TypeChecker) {
   const exported = new Set(
     mod ? checker.getExportsOfModule(mod).map((s) => s.name) : [],
   );
+  function definition(expr: ts.Node) {
+    let sym = checker.getSymbolAtLocation(
+      ts.isPropertyAccessExpression(expr) ? expr.name : expr,
+    );
+    if (sym && sym.flags & ts.SymbolFlags.Alias)
+      sym = checker.getAliasedSymbol(sym);
+    return sym?.valueDeclaration;
+  }
+  function journey(handler: ts.Expression) {
+    const steps: Step[] = [],
+      seen = new Set<ts.Node>();
+    function walk(expr: ts.Expression, depth: number) {
+      if (depth > 6 || steps.length >= 60) return;
+      const def =
+        ts.isArrowFunction(expr) || ts.isFunctionExpression(expr)
+          ? expr
+          : definition(expr);
+      const origin = def ?? expr;
+      const file = origin.getSourceFile();
+      const callable =
+        def && ts.isVariableDeclaration(def) ? def.initializer : def;
+      const body =
+        callable && ts.isFunctionLike(callable) && "body" in callable
+          ? callable.body
+          : undefined;
+      steps.push({
+        name: expr.getText().slice(0, 70),
+        target: file.fileName,
+        line:
+          file.getLineAndCharacterOfPosition(origin.getStart(file)).line + 1,
+        depth,
+        resolved: !!body,
+      });
+      if (!body || seen.has(body)) return;
+      seen.add(body);
+      function scan(n: ts.Node) {
+        if (ts.isFunctionLike(n) || steps.length >= 60) return;
+        if (ts.isCallExpression(n)) walk(n.expression, depth + 1);
+        ts.forEachChild(n, scan);
+      }
+      scan(body);
+    }
+    walk(handler, 0);
+    return steps;
+  }
   function visit(n: ts.Node) {
+    if (ts.isNewExpression(n) && n.expression.getText(source) === "Worker") {
+      const url = n.arguments?.[0];
+      if (
+        url &&
+        ts.isNewExpression(url) &&
+        url.expression.getText(source) === "URL"
+      ) {
+        const path = url.arguments?.[0];
+        if (path && ts.isStringLiteralLike(path))
+          imports.push({ spec: path.text, line: line(n) });
+      }
+    }
+
     if (ts.isImportDeclaration(n) || ts.isExportDeclaration(n)) {
       if (n.moduleSpecifier && ts.isStringLiteral(n.moduleSpecifier))
         imports.push({ spec: n.moduleSpecifier.text, line: line(n) });
@@ -73,17 +143,13 @@ export function parse(source: ts.SourceFile, checker: ts.TypeChecker) {
             verb: expr.name.text.toUpperCase(),
             path: a.text,
             line: line(n),
+            journeys: n.arguments.slice(1).map(journey),
             handlers: n.arguments
               .slice(1)
               .map((h) => h.getText(source).slice(0, 60)),
           });
         }
-        let symbol = checker.getSymbolAtLocation(
-          ts.isPropertyAccessExpression(expr) ? expr.name : expr,
-        );
-        if (symbol && symbol.flags & ts.SymbolFlags.Alias)
-          symbol = checker.getAliasedSymbol(symbol);
-        const def = symbol?.valueDeclaration;
+        const def = definition(expr);
         if (def) {
           const file = def.getSourceFile();
           calls.push({

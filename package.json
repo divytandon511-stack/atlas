@@ -8,7 +8,10 @@
     "build": "tsc --noEmit && vite build",
     "test": "node --test tests/*.test.ts",
     "snapshot": "node scripts/snapshot.ts",
-    "check": "npm test && npm run build"
+    "check": "npm test && npm run build && npm run extension && node tests/extension.mjs",
+    "extension": "esbuild extension/activate.ts extension/analyzer.ts --platform=node --bundle --external:vscode --out-extension:.js=.cjs --outdir=extension/dist",
+    "portable": "npm run build && node scripts/portable.mjs",
+    "browser": "playwright test"
   },
   "dependencies": {
     "@dagrejs/dagre": "^3.1.5",
@@ -25,6 +28,8 @@
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
+    "@types/vscode": "^1.150.0",
+    "esbuild": "^0.28.2",
     "prettier": "^3.10.3",
     "vite": "^8.4.6"
   }

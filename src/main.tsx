@@ -1,3 +1,4 @@
+import Indexer from "./worker.ts?worker&inline";
 import { useState, useEffect, useRef, useMemo } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -43,6 +44,13 @@ const demoFiles = Object.entries(
   path: path.replace(/^\.\.\//, "").replace(/^\.\//, "src/"),
   text: text as string,
 }));
+const example = Object.entries(
+  import.meta.glob("../examples/dispatch/*", {
+    query: "?raw",
+    import: "default",
+    eager: true,
+  }),
+).map(([path, text]) => ({ path: base(path), text: text as string }));
 const nav = [
   ["Dependency map", Network],
   ["Change impact", Waypoints],
@@ -164,6 +172,7 @@ function App() {
     [focus, toggle] = useState(false);
   const [left, sidebar] = useState(innerWidth > 900),
     [right, inspect] = useState(innerWidth > 700);
+  const samples = useRef<HTMLDialogElement>(null);
   const [query, edit] = useState(""),
     dialog = useRef<HTMLDialogElement>(null),
     folder = useRef<HTMLInputElement>(null),
@@ -174,10 +183,7 @@ function App() {
     busy(true);
     warn("");
     worker.current?.terminate();
-    const w = (worker.current = new Worker(
-      new URL("./worker.ts", import.meta.url),
-      { type: "module" },
-    ));
+    const w = (worker.current = new Indexer());
     function failed(msg: string) {
       busy(false);
       warn(msg);
@@ -380,10 +386,16 @@ function App() {
         >
           <PanelLeft />
         </button>
-        <span className="project">
+        <button
+          className="project"
+          disabled={loading}
+          aria-label="Choose example"
+          onClick={() => samples.current?.showModal()}
+        >
           <Box />
           {name}
-        </span>
+          <ChevronDown />
+        </button>
         <button className="search" onClick={search}>
           <Search />
           <span>Search files and symbols</span>
@@ -586,12 +598,23 @@ function App() {
             {page === 3 && (
               <>
                 <h2>Route inventory</h2>
+                {demo && (
+                  <button
+                    className="impact"
+                    onClick={() => samples.current?.showModal()}
+                  >
+                    Choose API example <ArrowUpRight />
+                  </button>
+                )}
                 <p>
                   Detects literal paths on app, server and router. Mount
                   prefixes and runtime middleware may differ.
                 </p>
                 {!r.files.some((f) => f.routes.length) && (
-                  <p>Open an Express project to explore routes.</p>
+                  <p>
+                    Open an Express project or choose the Dispatch API example
+                    to explore routes.
+                  </p>
                 )}
                 {r.files.flatMap((f) =>
                   f.routes.map((t, i) => (
@@ -600,10 +623,30 @@ function App() {
                         {t.verb} {t.path} {source(f.path, t.line)}
                       </h3>
                       <p>{f.path}</p>
-                      {t.handlers.map((h, j) => (
-                        <p key={j}>
-                          {j + 1}. {h}
-                        </p>
+                      <p>
+                        Static call tree · dotted entries stop at an unresolved
+                        or external call. Paths are bounded to six levels and 60
+                        steps per handler.
+                      </p>
+                      {t.journeys.map((steps, j) => (
+                        <div key={j} className="route">
+                          <h4>Handler {j + 1}</h4>
+                          {steps.map((step, k) => (
+                            <button
+                              key={k}
+                              style={{ marginLeft: step.depth * 14 }}
+                              className={
+                                step.resolved ? "resolved" : "unresolved"
+                              }
+                              onClick={() => select(step.target, step.line)}
+                            >
+                              <span>{step.name}</span>
+                              <small>
+                                {base(step.target)} · L{step.line}
+                              </small>
+                            </button>
+                          ))}
+                        </div>
                       ))}
                     </section>
                   )),
@@ -613,6 +656,14 @@ function App() {
             {page === 4 && (
               <>
                 <h2>Prisma models</h2>
+                {demo && (
+                  <button
+                    className="impact"
+                    onClick={() => samples.current?.showModal()}
+                  >
+                    Choose API example <ArrowUpRight />
+                  </button>
+                )}
                 <p>
                   Fields and declared relationships from .prisma files. Open a
                   project with a schema to populate this view.
@@ -745,6 +796,14 @@ function App() {
                   ))}
                 </>
               )}
+              {file.assets.length > 0 && (
+                <>
+                  <h4>Assets</h4>
+                  {file.assets.map((a, i) => (
+                    <p key={i}>{a}</p>
+                  ))}
+                </>
+              )}
               {file.external.length > 0 && (
                 <>
                   <h4>Packages & aliases</h4>
@@ -760,7 +819,13 @@ function App() {
       <footer>
         <span className="dot" />
         {loading ? "Indexing…" : "Indexed"}{" "}
-        <span>{demo ? "Sample · Atlas engine" : "Local snapshot"}</span>
+        <span>
+          {demo
+            ? "Sample · Atlas engine"
+            : name === "Dispatch API"
+              ? "Sample · Dispatch"
+              : "Local snapshot"}
+        </span>
         <span>Processed on this device</span>
       </footer>
       {error && (
@@ -769,6 +834,36 @@ function App() {
           <X />
         </button>
       )}
+      <dialog ref={samples}>
+        <div>
+          <button onClick={() => samples.current?.close()}>
+            <X /> Close
+          </button>
+          <h4>Explore an example</h4>
+          <button
+            className="row"
+            onClick={() => {
+              samples.current?.close();
+              index(demoFiles, "Atlas Core", true);
+            }}
+          >
+            Atlas Core <small>Dependency analysis</small>
+          </button>
+          <button
+            className="row"
+            onClick={() => {
+              samples.current?.close();
+              index(example, "Dispatch API");
+            }}
+          >
+            Dispatch API <small>Routes & Prisma</small>
+          </button>
+          <p>
+            Switching replaces the current in-memory snapshot. Source files on
+            disk stay unchanged.
+          </p>
+        </div>
+      </dialog>
       <dialog
         ref={dialog}
         onClick={(e) => {

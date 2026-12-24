@@ -720,3 +720,16 @@ input {
     display: none;
   }
 }
+.route button {
+  font: 12px var(--mono);
+  border-left: 2px solid #6fe1c4;
+  border-radius: 0;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.route .unresolved {
+  border-left: 2px dotted #999eb2;
+}
+.route button span {
+  max-width: 23vw;
+}

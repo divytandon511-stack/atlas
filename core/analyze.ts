@@ -26,14 +26,21 @@ export function analyze(input: Input[]) {
     const source = sources.get(path)!;
     const info = parse(source, checker);
     const missed: string[] = [],
+      assets: string[] = [],
       external: string[] = [];
     for (const { spec, line } of info.imports) {
-      const to = resolvePath(path, spec, names);
+      const to = resolvePath(path, spec.split("?")[0], names);
       if (to) links.push({ from: path, to, line, spec });
+      else if (
+        /\.(?:css|s[ac]ss|less|svg|webp|png|jpg|json|woff2?)(?:\?|$)/i.test(
+          spec,
+        )
+      )
+        assets.push(spec);
       else if (spec.startsWith(".")) missed.push(spec);
       else external.push(spec);
     }
-    return { path, text: source.text, ...info, missed, external };
+    return { path, text: source.text, ...info, assets, missed, external };
   });
   const forward = adjacency(paths, links),
     back = adjacency(paths, links, true);

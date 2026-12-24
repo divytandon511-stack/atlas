@@ -33,3 +33,20 @@ Load the output in **Git comparison** to compare module and import changes betwe
 Relative module resolution is approximate. Bare packages and aliases are listed separately. Types can contribute edges. Dynamic dispatch, generated code and runtime middleware may differ from static results. Prisma support reads conventional multiline model declarations. Control-flow counts highlight files for review and do not measure quality.
 
 Run `npm run check` to test and build. The static build goes to `dist/`.
+
+## Try the examples
+
+**Atlas Core** opens on the analysis entry point. Select parser.ts, choose Analyze impact, then follow the direct importer back to its source. Numbers on graph nodes count unique outgoing and incoming file dependencies. The header counts import occurrences.
+
+**Dispatch API** is a static source fixture. Select it from the project menu, then open API routes and inspect POST /shipments. Follow createShipment into schedule and inspect the Prisma models. The call tree uses source order, stops at unresolved bodies and limits each handler to six levels and 60 displayed steps. It does not execute the API or connect to a database.
+
+## Offline distribution and tests
+
+- `npm run portable` builds a standalone `Atlas.html` with worker code, compiler and fonts embedded. Open it directly in Chrome. No running server is needed.
+- `npm run browser` tests that generated file with networking disabled. Local runs use installed Chrome.
+- `npm run check` runs engine tests, type-checks, builds the web app and editor extension, then tests the compiled extension analysis worker.
+- `node scripts/benchmark.ts` exercises synthetic import chains of 100–2,000 tiny files. It checks edge counts, calls and transitive reach. These timings cover in-memory analysis only and do not establish performance on similarly sized production repositories.
+
+## VS Code preview
+
+Run `npm run extension`, then `code --extensionDevelopmentPath="$PWD/extension" /path/to/trusted/repo`. Open a saved JS or TS file and run **Atlas: Explore Imports** or **Atlas: Explore Change Impact**. Select a result to open it. The extension re-indexes saved files on demand in a Node worker. It has no marketplace dependency or persistent service.

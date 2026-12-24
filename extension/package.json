@@ -1,0 +1,41 @@
+{
+  "name": "atlas-local-map",
+  "displayName": "Atlas · Local explorer",
+  "publisher": "divytandon511-stack",
+  "version": "0.1.0",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "main": "./dist/activate.cjs",
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false
+    }
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "atlas.impact",
+        "title": "Atlas: Explore Change Impact"
+      },
+      {
+        "command": "atlas.imports",
+        "title": "Atlas: Explore Imports"
+      }
+    ],
+    "menus": {
+      "editor/context": [
+        {
+          "command": "atlas.impact",
+          "when": "resourceScheme == file",
+          "group": "navigation@90"
+        },
+        {
+          "command": "atlas.imports",
+          "when": "resourceScheme == file",
+          "group": "navigation@91"
+        }
+      ]
+    }
+  }
+}

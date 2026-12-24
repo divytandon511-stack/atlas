@@ -38,3 +38,24 @@ test("Express routes and Prisma models", () => {
   assert.deepEqual(r.files[0].routes[0].handlers, ["auth", "create"]);
   assert.equal(r.schema[0].fields[1].relation, true);
 });
+test("worker URLs link to code while styles remain assets", () => {
+  const r = fixture({
+    "main.ts":
+      "import './main.css'; new Worker(new URL('./job.ts',import.meta.url))",
+    "job.ts": "export {}",
+  });
+  assert.deepEqual(r.files[0].assets, ["./main.css"]);
+  assert.equal(r.files[0].missed.length, 0);
+  assert.equal(r.links[0].to, "job.ts");
+});
+test("follows a handler into a recursive service and stops", () => {
+  const r = fixture({
+    "main.ts": "import {save} from './service'; app.post('/foo',()=>save())",
+    "service.ts": "export function save(){save()}",
+  });
+  const path = r.files[0].routes[0].journeys[0];
+  assert.deepEqual(
+    path.map((p) => p.target),
+    ["main.ts", "service.ts", "service.ts"],
+  );
+});

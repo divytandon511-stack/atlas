@@ -1,0 +1,19 @@
+import { parentPort, workerData } from "node:worker_threads";
+import { analyze } from "../core/analyze.ts";
+import { distances } from "../core/graph.ts";
+const { files, selected, impact } = workerData;
+const report = analyze(files);
+const map = impact ? report.back : report.forward;
+const choices = [...distances(selected, map)].slice(1).map(([label, d]) => {
+  const direct = report.links.find((l) =>
+    impact
+      ? l.from === label && l.to === selected
+      : l.from === selected && l.to === label,
+  );
+  return {
+    label,
+    description: d === 1 ? "Direct" : d + " hops",
+    line: impact && direct ? direct.line : 1,
+  };
+});
+parentPort!.postMessage(choices);
