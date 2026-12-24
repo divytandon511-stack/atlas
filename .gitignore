@@ -7,3 +7,5 @@ dist/
 Atlas.html
 test-results/
 playwright-report/
+
+*.vsix

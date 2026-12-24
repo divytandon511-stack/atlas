@@ -1,10 +1,33 @@
-# Atlas · Local codebase explorer
+# Atlas · Codebase intelligence for VS Code
 
-Explore a JavaScript or TypeScript project as a map of imports. Follow a connection to its source line, find the callers of a module and estimate the reach of a change. The example indexes the actual Atlas core, worker, test and command-line sources.
+Explore imports, inspect source-linked API journeys and estimate downstream impact while editing JavaScript and TypeScript. Atlas runs locally in a trusted workspace. The browser app is available as a standalone companion.
 
-![The Atlas workspace](docs/workspace.png)
+![Atlas extension map and file inspector](docs/editor.png)
 
-## Run locally
+## Start in the editor
+
+1. Install the VSIX with **Extensions → Install from VSIX…** or run `code --install-extension Atlas-0.2.0.vsix`.
+2. Open a trusted local project. Select the Atlas activity icon or run **Atlas: Open Architecture Map**.
+3. Select a module to inspect dependencies. Select it again to open the file. Use **Review impact** for the reverse import graph.
+4. Try **Routes** on an Express project or **Git** to compare two committed revisions without changing your checkout.
+
+The worker re-indexes after a 650 ms pause in edits, including unsaved buffers. The map focuses on neighboring files for workspaces over 80 source files. CodeLens shows counts of resolved calls. A diagnostic appears on edited files with three or more downstream modules. This estimates potential impact from imports. It cannot predict whether a change breaks behavior.
+
+**Ask Atlas** is optional. A submitted question and up to four matching source excerpts go to the local Ollama endpoint at `127.0.0.1:11434` with `llama3.2:latest`. The response includes links to the retrieved evidence. Verify AI suggestions against the code.
+
+## Build the extension
+
+Use Node 24.12+ and npm. From this repository run the following commands.
+
+```sh
+npm ci
+npm run check
+npm run package:vsix
+```
+
+For extension development, run `code --extensionDevelopmentPath="$PWD/extension" /path/to/trusted/repo` after building. See the [editor guide](extension/README.md) for settings and limits.
+
+## Browser companion
 
 Use Node 24.12+ and npm. Run `npm ci`, then `npm run dev`. Open the local URL and choose **Open folder**. The file picker grants an in-memory snapshot of the chosen folder. Reopen to refresh. Click the Atlas wordmark to restore the example. Use ⌘K or Ctrl+K for file and symbol search.
 
@@ -46,7 +69,3 @@ Run `npm run check` to test and build. The static build goes to `dist/`.
 - `npm run browser` tests that generated file with networking disabled. Local runs use installed Chrome.
 - `npm run check` runs engine tests, type-checks, builds the web app and editor extension, then tests the compiled extension analysis worker.
 - `node scripts/benchmark.ts` exercises synthetic import chains of 100–2,000 tiny files. It checks edge counts, calls and transitive reach. These timings cover in-memory analysis only and do not establish performance on similarly sized production repositories.
-
-## VS Code preview
-
-Run `npm run extension`, then `code --extensionDevelopmentPath="$PWD/extension" /path/to/trusted/repo`. Open a saved JS or TS file and run **Atlas: Explore Imports** or **Atlas: Explore Change Impact**. Select a result to open it. The extension re-indexes saved files on demand in a Node worker. It has no marketplace dependency or persistent service.

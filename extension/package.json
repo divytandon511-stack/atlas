@@ -1,8 +1,8 @@
 {
   "name": "atlas-local-map",
-  "displayName": "Atlas · Local explorer",
+  "displayName": "Atlas · Codebase Intelligence",
   "publisher": "divytandon511-stack",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "engines": {
     "vscode": "^1.90.0"
   },
@@ -21,6 +21,35 @@
       {
         "command": "atlas.imports",
         "title": "Atlas: Explore Imports"
+      },
+      {
+        "command": "atlas.open",
+        "title": "Atlas: Open Architecture Map"
+      },
+      {
+        "command": "atlas.routes",
+        "title": "Atlas: Trace API Routes"
+      },
+      {
+        "command": "atlas.health",
+        "title": "Atlas: Inspect Code Health"
+      },
+      {
+        "command": "atlas.compare",
+        "title": "Atlas: Compare Git Revisions"
+      },
+      {
+        "command": "atlas.ask",
+        "title": "Atlas: Ask Local AI"
+      },
+      {
+        "command": "atlas.refresh",
+        "title": "Atlas: Refresh Index",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "atlas.review",
+        "title": "Atlas: Review Change Impact"
       }
     ],
     "menus": {
@@ -34,8 +63,65 @@
           "command": "atlas.imports",
           "when": "resourceScheme == file",
           "group": "navigation@91"
+        },
+        {
+          "command": "atlas.open",
+          "when": "resourceScheme == file",
+          "group": "navigation@89"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "atlas.refresh",
+          "when": "view == atlas.workspace",
+          "group": "navigation"
         }
       ]
+    },
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "atlas",
+          "title": "Atlas",
+          "icon": "atlas.svg"
+        }
+      ]
+    },
+    "views": {
+      "atlas": [
+        {
+          "id": "atlas.workspace",
+          "name": "Workspace"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Atlas",
+      "properties": {
+        "atlas.codeLens": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show local caller counts and impact indicators."
+        },
+        "atlas.impactWarnings": {
+          "type": "boolean",
+          "default": true,
+          "description": "Flag unsaved files with at least three downstream modules."
+        }
+      }
     }
-  }
+  },
+  "description": "Local architecture maps, impact analysis, route traces and Git comparisons for JavaScript and TypeScript.",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "categories": [
+    "Visualization",
+    "Other"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/divytandon511-stack/atlas.git"
+  },
+  "license": "UNLICENSED"
 }

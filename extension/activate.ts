@@ -1,91 +1,523 @@
-import * as vscode from "vscode";
+import * as v from "vscode";
 import { Worker } from "node:worker_threads";
 import { relative, join } from "node:path";
 import { realpath } from "node:fs/promises";
-type Choice = { label: string; description: string; line: number };
-async function run(context: vscode.ExtensionContext, impact: boolean) {
-  const uri = vscode.window.activeTextEditor?.document.uri;
-  const folder = uri && vscode.workspace.getWorkspaceFolder(uri);
-  if (!folder || uri?.scheme !== "file")
-    return vscode.window.showInformationMessage(
-      "Open a local source file inside a workspace.",
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { randomBytes } from "node:crypto";
+import type { Report, Input } from "../core/analyze.ts";
+import { distances } from "../core/graph.ts";
+import { ask } from "./assistant.ts";
+const glob = "**/*.{js,mjs,cjs,jsx,ts,mts,cts,tsx,prisma}";
+const skip =
+  /(^|\/)(\.[^/]+|node_modules|dist|build|coverage|out|vendor|target)(\/|$)|\.min\.js$|\.d\.ts$/;
+const pages = ["open", "review", "routes", "health", "compare", "ask"];
+export function activate(ctx: v.ExtensionContext) {
+  const active = () => v.window.activeTextEditor?.document.uri;
+  const folder = (): v.WorkspaceFolder | undefined => {
+    const u = active();
+    return (
+      (u && v.workspace.getWorkspaceFolder(u)) ??
+      v.workspace.workspaceFolders?.find(
+        (f) => f.uri.toString() === root?.uri.toString(),
+      ) ??
+      v.workspace.workspaceFolders?.[0]
     );
-  const root = await realpath(folder.uri.fsPath);
-  const paths = new Map<string, vscode.Uri>();
-  const choices = await vscode.window.withProgress(
-    {
-      location: vscode.ProgressLocation.Notification,
-      title: "Atlas · Reading saved source files",
-    },
-    async () => {
-      const uris = await vscode.workspace.findFiles(
-        new vscode.RelativePattern(
-          folder,
-          "**/*.{js,mjs,cjs,jsx,ts,mts,cts,tsx}",
-        ),
+  };
+  let root: v.WorkspaceFolder | undefined = v.workspace.workspaceFolders?.[0],
+    report: Report | undefined,
+    paths = new Map<string, v.Uri>(),
+    panel: v.WebviewPanel | undefined;
+  let status = "Waiting for workspace",
+    pending: Promise<void> | undefined,
+    timer: NodeJS.Timeout | undefined,
+    revision = 0,
+    disposed = false,
+    ready = false,
+    tab = "open",
+    chosen = "",
+    question = false;
+  const key = (uri?: v.Uri) =>
+    uri && root
+      ? relative(root.uri.fsPath, uri.fsPath).split("\\").join("/")
+      : "";
+  const trees = new v.EventEmitter<void>(),
+    lenses = new v.EventEmitter<void>(),
+    warnings = v.languages.createDiagnosticCollection("Atlas");
+  const jobs = new Set<Worker>();
+  const subscribe = (...x: v.Disposable[]) => ctx.subscriptions.push(...x);
+  function run<T>(data: unknown) {
+    return new Promise<T>((res, rej) => {
+      const w = new Worker(ctx.asAbsolutePath("dist/analyzer.cjs"), {
+        workerData: data,
+      });
+      jobs.add(w);
+      w.once("message", res);
+      w.once("error", rej);
+      w.once("exit", () => {
+        jobs.delete(w);
+        rej(Error("Atlas worker stopped"));
+      });
+    });
+  }
+  function send(payload: object) {
+    if (ready) void panel?.webview.postMessage(payload);
+  }
+  function update() {
+    trees.fire();
+    send({ status });
+    if (report)
+      send({
+        name: root?.name,
+        selected: chosen,
+        report: {
+          ...report,
+          files: report.files.map(({ text, ...f }) => f),
+          back: [...report.back].map(([p, s]) => [p, [...s]]),
+          forward: [...report.forward].map(([p, s]) => [p, [...s]]),
+        },
+      });
+  }
+  function diagnostics() {
+    warnings.clear();
+    if (
+      !report ||
+      !v.workspace.getConfiguration("atlas").get("impactWarnings", true)
+    )
+      return;
+    for (const doc of v.workspace.textDocuments) {
+      const p = key(doc.uri);
+      if (!doc.isDirty || !report.back.has(p)) continue;
+      const n = distances(p, report.back).size - 1;
+      if (n >= 3)
+        warnings.set(doc.uri, [
+          new v.Diagnostic(
+            doc.lineAt(0).range,
+            "Atlas · " +
+              n +
+              " downstream files may be affected. Review impact before refactoring.",
+            v.DiagnosticSeverity.Warning,
+          ),
+        ]);
+    }
+  }
+  async function build() {
+    const id = revision,
+      base = folder();
+    if (!base || base.uri.scheme !== "file" || !v.workspace.isTrusted) {
+      status = "Open a trusted local folder";
+      report = undefined;
+      paths.clear();
+      send({ reset: true });
+      update();
+      return;
+    }
+    if (root?.uri.toString() !== base.uri.toString()) {
+      report = undefined;
+      paths.clear();
+      chosen = "";
+      send({ reset: true });
+    }
+    root = base;
+    status = "Indexing…";
+    send({ status });
+    trees.fire();
+    try {
+      const real = await realpath(base.uri.fsPath);
+      const uris = await v.workspace.findFiles(
+        new v.RelativePattern(base, glob),
         "**/{.*,node_modules,dist,build,coverage,out,target,vendor}/**",
         2001,
       );
       if (uris.length > 2000)
-        throw Error("Open a smaller workspace (2,000 files maximum).");
+        throw Error("Open a smaller folder (2,000 files maximum)");
+      const next = new Map<string, v.Uri>(),
+        files: Input[] = [],
+        open = new Map(
+          v.workspace.textDocuments.map((d) => [d.uri.toString(), d]),
+        );
       let bytes = 0;
-      const files: { path: string; text: string }[] = [];
-      for (const u of uris) {
-        const path = relative(folder.uri.fsPath, u.fsPath)
-          .split("\\")
-          .join("/");
-        if (
-          /(\.min\.js|\.d\.ts)$/.test(path) ||
-          path.split("/").some((s) => s.startsWith("."))
-        )
-          continue;
-        if ((await realpath(u.fsPath)) !== join(root, path)) continue;
-        const stat = await vscode.workspace.fs.stat(u);
-        if (stat.size > 1000000 || (bytes += stat.size) > 12000000)
-          throw Error("Limit of 12 MB total or 1 MB per file exceeded.");
-        paths.set(path, u);
-        files.push({
-          path,
-          text: new TextDecoder().decode(await vscode.workspace.fs.readFile(u)),
-        });
+      for (let i = 0; i < uris.length; i += 24) {
+        if (id !== revision || disposed) return;
+        await Promise.all(
+          uris.slice(i, i + 24).map(async (u) => {
+            const path = key(u);
+            if (
+              skip.test(path) ||
+              (await realpath(u.fsPath)) !== join(real, path)
+            )
+              return;
+            if ((await v.workspace.fs.stat(u)).size > 1e6)
+              throw Error("File over 1 MB. Open a smaller source folder.");
+            const text =
+              open.get(u.toString())?.getText() ??
+              new TextDecoder().decode(await v.workspace.fs.readFile(u));
+            if (
+              Buffer.byteLength(text) > 1e6 ||
+              (bytes += Buffer.byteLength(text)) > 12e6
+            )
+              throw Error("Source limit exceeded (12 MB total, 1 MB per file)");
+            files.push({ path, text });
+            next.set(path, u);
+          }),
+        );
       }
-      const selected = relative(folder.uri.fsPath, uri.fsPath)
-        .split("\\")
-        .join("/");
-      if (!paths.has(selected))
-        throw Error("The file is outside the supported source set.");
-      return new Promise<Choice[]>((resolve, reject) => {
-        const w = new Worker(context.asAbsolutePath("dist/analyzer.cjs"), {
-          workerData: { files, selected, impact },
-        });
-        w.once("error", reject);
-        w.once("message", resolve);
-        w.once("exit", () => reject(Error("Worker stopped early")));
+      const r = await run<Report>({
+        mode: "index",
+        files: files.sort((a, b) => a.path.localeCompare(b.path)),
       });
-    },
-  );
-  if (!choices.length)
-    return vscode.window.showInformationMessage(
-      "Atlas found no matching local dependencies.",
+      if (id !== revision || disposed) return;
+      report = r;
+      paths = next;
+      const current = key(active());
+      chosen = r.back.has(current)
+        ? current
+        : r.back.has(chosen)
+          ? chosen
+          : r.files.reduce(
+              (a, b) =>
+                r.forward.get(b.path)!.size > (r.forward.get(a)?.size ?? -1)
+                  ? b.path
+                  : a,
+              "",
+            );
+      status = r.files.length
+        ? r.files.length + " files · " + r.links.length + " imports"
+        : "No JavaScript or TypeScript in this folder";
+    } catch (e) {
+      status = String(e);
+      report = undefined;
+      paths.clear();
+      send({ reset: true });
+    }
+    if (!disposed) {
+      diagnostics();
+      update();
+      lenses.fire();
+    }
+  }
+  function refresh() {
+    if (!pending) pending = build().finally(() => (pending = undefined));
+    return pending;
+  }
+  function schedule(uri?: v.Uri) {
+    if (
+      uri &&
+      (!v.workspace.getWorkspaceFolder(uri) ||
+        !/\.(?:[cm]?[jt]sx?|prisma)$/i.test(uri.path) ||
+        skip.test(key(uri)))
+    )
+      return;
+    revision++;
+    clearTimeout(timer);
+    timer = setTimeout(async () => {
+      await pending;
+      if (!disposed) await refresh();
+    }, 650);
+  }
+  async function ensure() {
+    if (!report || root !== folder()) {
+      await pending;
+      await refresh();
+    }
+    if (!report) throw Error(status);
+    return report;
+  }
+  async function open(path: string, line = 1) {
+    const uri = paths.get(path);
+    if (
+      !uri ||
+      !root ||
+      (await realpath(uri.fsPath)) !==
+        join(await realpath(root.uri.fsPath), path)
+    )
+      return;
+    const pos = new v.Position(
+      Number.isSafeInteger(line) ? Math.max(0, line - 1) : 0,
+      0,
     );
-  const result = await vscode.window.showQuickPick(choices, {
-    title: impact ? "Affected files" : "Local dependencies",
-  });
-  if (result) {
-    const dest = paths.get(result.label)!;
-    const position = new vscode.Position(result.line - 1, 0);
-    await vscode.window.showTextDocument(dest, {
-      selection: new vscode.Range(position, position),
+    await v.window.showTextDocument(uri, {
+      viewColumn: panel ? v.ViewColumn.Beside : v.ViewColumn.Active,
+      selection: new v.Range(pos, pos),
+      preview: true,
     });
   }
-}
-export function activate(context: vscode.ExtensionContext) {
-  for (const name of ["impact", "imports"])
-    context.subscriptions.push(
-      vscode.commands.registerCommand("atlas." + name, () =>
-        run(context, name === "impact").catch((e) =>
-          vscode.window.showErrorMessage(String(e)),
-        ),
-      ),
+  async function compare() {
+    if (!root) return;
+    const git = async (...args: string[]) =>
+      (
+        await promisify(execFile)("git", ["-C", root!.uri.fsPath, ...args], {
+          timeout: 10000,
+        })
+      ).stdout.trim();
+    const list = (
+      (await git(
+        "for-each-ref",
+        "--format=%(objectname) %(refname:short)",
+        "refs/heads",
+        "refs/remotes",
+      )) +
+      "\n" +
+      (await git("log", "-35", "--format=%H %s"))
+    )
+      .split("\n")
+      .filter(Boolean)
+      .map((row) => ({
+        label: row.slice(41),
+        sha: row.slice(0, 40),
+        description: row.slice(0, 8),
+      }));
+    const a = await v.window.showQuickPick(list, {
+      title: "Atlas · Base branch or commit",
+    });
+    if (!a) return;
+    const b = await v.window.showQuickPick(list, {
+      title: "Atlas · Compare against",
+    });
+    if (!b) return;
+    send({ busyGit: true });
+    try {
+      const diff = await run<object>({
+        mode: "compare",
+        root: root.uri.fsPath,
+        refs: [a.sha, b.sha],
+      });
+      send({ diff: { ...diff, labels: [a.label, b.label] } });
+    } finally {
+      send({ busyGit: false });
+    }
+  }
+  const safe = (e: unknown) => {
+    void v.window.showErrorMessage("Atlas · " + String(e));
+  };
+  async function show(page: string, file?: string) {
+    tab = page;
+    if (!panel) {
+      const assets = v.Uri.joinPath(ctx.extensionUri, "dist");
+      panel = v.window.createWebviewPanel(
+        "atlas.studio",
+        "Atlas",
+        v.ViewColumn.Active,
+        {
+          enableScripts: true,
+          retainContextWhenHidden: true,
+          localResourceRoots: [assets],
+        },
+      );
+      panel.iconPath = v.Uri.joinPath(ctx.extensionUri, "atlas.svg");
+      const web = panel.webview,
+        nonce = randomBytes(18).toString("hex");
+      const asset = (s: string) => web.asWebviewUri(v.Uri.joinPath(assets, s));
+      panel.onDidDispose(() => {
+        panel = undefined;
+        ready = false;
+      });
+      web.onDidReceiveMessage(async (m) => {
+        try {
+          if (m.type === "ready") {
+            ready = true;
+            update();
+            send({ tab });
+          }
+          if (m.type === "jump" && paths.has(m.path))
+            await open(m.path, m.line);
+          if (m.type === "refresh") schedule();
+          if (m.type === "compare") await compare();
+          if (m.type === "select" && report?.back.has(m.path)) chosen = m.path;
+          if (
+            m.type === "ask" &&
+            !question &&
+            report &&
+            typeof m.query === "string"
+          ) {
+            question = true;
+            const workspace = root;
+            try {
+              const answer = await ask(report, chosen, m.query);
+              if (root === workspace) send({ answer });
+            } catch {
+              send({
+                answer: {
+                  answer:
+                    "Start Ollama with llama3.2:latest locally and try again.",
+                  sources: [],
+                },
+              });
+            } finally {
+              question = false;
+            }
+          }
+        } catch (e) {
+          safe(e);
+        }
+      });
+      web.html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${web.cspSource} 'unsafe-inline'; font-src data:; script-src 'nonce-${nonce}'"><link rel="stylesheet" href="${asset("studio.css")}"></head><body><div id="root"></div><script nonce="${nonce}" src="${asset("studio.js")}"></script></body></html>`;
+    } else panel.reveal(panel.viewColumn);
+    if (!report) await refresh();
+    const r = report;
+    if (!r) return;
+    if (file && r.back.has(file)) chosen = file;
+    update();
+    send({ tab });
+  }
+  const actions = [
+    ["open", "Architecture map", "type-hierarchy"],
+    ["review", "Change impact", "references"],
+    ["routes", "API journeys", "symbol-method"],
+    ["health", "Code health", "pulse"],
+    ["compare", "Compare revisions", "git-compare"],
+    ["ask", "Ask Atlas", "sparkle"],
+    ["refresh", "Refresh index", "refresh"],
+  ];
+  subscribe(
+    trees,
+    lenses,
+    warnings,
+    v.window.registerTreeDataProvider("atlas.workspace", {
+      onDidChangeTreeData: trees.event,
+      getTreeItem: (i) => i as v.TreeItem,
+      getChildren: () => [
+        new v.TreeItem(status),
+        ...actions.map(([id, label, icon]) => {
+          const item = new v.TreeItem(label);
+          item.iconPath = new v.ThemeIcon(icon);
+          item.command = { command: "atlas." + id, title: label };
+          return item;
+        }),
+      ],
+    }),
+  );
+  const cmd = (id: string, fn: (...args: any[]) => unknown) =>
+    subscribe(
+      v.commands.registerCommand("atlas." + id, async (...args) => {
+        try {
+          return await fn(...args);
+        } catch (e) {
+          safe(e);
+        }
+      }),
     );
+  for (const id of pages)
+    cmd(id, (file?: string) =>
+      show(id, typeof file === "string" ? file : key(active())),
+    );
+  cmd("refresh", async () => {
+    revision++;
+    await pending;
+    await refresh();
+    return status;
+  });
+  for (const id of ["impact", "imports"])
+    cmd(id, async () => {
+      const path = key(active()),
+        r = await ensure(),
+        impact = id === "impact";
+      const items = [...distances(path, impact ? r.back : r.forward)]
+        .slice(1)
+        .map(([label, d]) => ({
+          label,
+          description: d + " hop" + (d === 1 ? "" : "s"),
+        }));
+      if (!items.length)
+        return v.window.showInformationMessage(
+          "No local dependencies found for this file.",
+        );
+      const pick = await v.window.showQuickPick(items);
+      if (pick)
+        await open(
+          pick.label,
+          impact
+            ? r.links.find((l) => l.from === pick.label && l.to === path)?.line
+            : 1,
+        );
+    });
+  cmd("callers", async (items: { path: string; line: number }[]) => {
+    const p = await v.window.showQuickPick(
+      items.map((i) => ({ ...i, label: i.path + " · " + i.line })),
+    );
+    if (p) await open(p.path, p.line);
+  });
+  subscribe(
+    v.languages.registerCodeLensProvider(
+      ["javascript", "typescript", "javascriptreact", "typescriptreact"].map(
+        (language) => ({ scheme: "file", language }),
+      ),
+      {
+        onDidChangeCodeLenses: lenses.event,
+        provideCodeLenses(doc) {
+          const p = key(doc.uri),
+            f = report?.files.find((f) => f.path === p);
+          if (
+            !f ||
+            !report ||
+            !v.workspace.getConfiguration("atlas").get("codeLens", true)
+          )
+            return [];
+          const n = distances(p, report.back).size - 1;
+          const rows = [
+            new v.CodeLens(new v.Range(0, 0, 0, 0), {
+              command: "atlas.review",
+              arguments: [p],
+              title: "Atlas · " + n + " downstream files",
+            }),
+          ];
+          const callers = new Map<number, { path: string; line: number }[]>();
+          for (const file of report.files)
+            for (const c of file.calls)
+              if (c.target === p) {
+                const a = callers.get(c.definition) ?? [];
+                a.push({ path: file.path, line: c.line });
+                callers.set(c.definition, a);
+              }
+          for (const [l, items] of callers)
+            if (l <= doc.lineCount)
+              rows.push(
+                new v.CodeLens(new v.Range(l - 1, 0, l - 1, 0), {
+                  command: "atlas.callers",
+                  arguments: [items],
+                  title: items.length + " local calls",
+                }),
+              );
+          return rows;
+        },
+      },
+    ),
+  );
+  const watcher = v.workspace.createFileSystemWatcher(glob);
+  subscribe(
+    watcher,
+    watcher.onDidChange(schedule),
+    watcher.onDidCreate(schedule),
+    watcher.onDidDelete(schedule),
+    v.workspace.onDidChangeTextDocument((e) => {
+      if (e.contentChanges.length) schedule(e.document.uri);
+    }),
+    v.workspace.onDidCloseTextDocument((d) => schedule(d.uri)),
+    v.workspace.onDidSaveTextDocument((d) => schedule(d.uri)),
+    v.workspace.onDidGrantWorkspaceTrust(() => schedule()),
+    v.workspace.onDidChangeWorkspaceFolders(() => schedule()),
+    v.workspace.onDidChangeConfiguration((e) => {
+      if (e.affectsConfiguration("atlas")) {
+        diagnostics();
+        lenses.fire();
+      }
+    }),
+    v.window.onDidChangeActiveTextEditor((e) => {
+      if (!e) return;
+      if (root !== folder()) schedule();
+      else if (report?.back.has(key(e.document.uri))) {
+        chosen = key(e.document.uri);
+        send({ selected: chosen });
+      }
+    }),
+    {
+      dispose() {
+        disposed = true;
+        clearTimeout(timer);
+        for (const w of jobs) void w.terminate();
+        panel?.dispose();
+      },
+    },
+  );
+  void refresh();
 }

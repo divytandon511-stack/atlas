@@ -1,0 +1,235 @@
+body {
+  margin: 0;
+  padding: 0;
+  background: #101116;
+  color: #ececf7;
+  font:
+    13px "Manrope Variable",
+    sans-serif;
+}
+.studio {
+  display: grid;
+  height: 100vh;
+  grid-template-rows: 57px 43px minmax(0, 1fr) 29px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.top,
+nav,
+.status,
+.detail h2,
+.numbers,
+.finder {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.top {
+  padding: 0 18px;
+}
+.top b {
+  font-size: 19px;
+  letter-spacing: -0.8px;
+}
+.top > svg:first-child:not(.canvas > svg) {
+  width: 26px;
+  height: 28px;
+}
+.top strong {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.finder {
+  position: relative;
+  margin-left: auto;
+  width: min(36vw, 300px);
+  background: #191a23;
+  border: 1px solid #30313e;
+  border-radius: 8px;
+  padding: 0 10px;
+  color: #a4a5bd;
+}
+.finder input {
+  background: none;
+  padding: 8px 0;
+  font-size: 12px;
+}
+.hits {
+  position: absolute;
+  z-index: 8;
+  top: 40px;
+  right: 0;
+  width: min(80vw, 400px);
+  max-height: 55vh;
+  overflow: auto;
+  background: #1c1d28;
+  box-shadow: 0 20px 40px #0007;
+  padding: 8px;
+  border: 1px solid #3a3b4a;
+  border-radius: 10px;
+}
+.hits button {
+  width: 100%;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+nav {
+  border-bottom: 1px solid #282934;
+  gap: 6px;
+  padding: 0 12px;
+  overflow: auto;
+}
+nav button {
+  white-space: nowrap;
+  gap: 7px;
+  font-size: 12px;
+  height: 100%;
+  border-radius: 0;
+  border-bottom: 2px solid transparent;
+}
+nav .current {
+  border-color: #aa8afc;
+  color: #c7b4ff;
+  background: linear-gradient(transparent, #9873ff14);
+}
+.viewport {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(220px, 25vw, 310px);
+}
+.detail {
+  overflow: auto;
+  padding: 21px 16px;
+  border-left: 1px solid #292a34;
+  overflow-wrap: anywhere;
+}
+.eyebrow {
+  font-size: 10px;
+  letter-spacing: 1.55px;
+  text-transform: uppercase;
+  color: #bda6ff;
+  font-weight: 750;
+}
+.detail h2 {
+  font-size: 17px;
+  margin: 13px 0 4px;
+}
+.detail h2 svg {
+  color: #b69cfd;
+}
+.studio .primary {
+  margin: 16px 0;
+  width: auto;
+}
+.detail .primary {
+  justify-content: center;
+  width: 100%;
+}
+.numbers {
+  justify-content: space-between;
+  font: 17px var(--mono);
+  margin: 22px 0;
+}
+.numbers small {
+  display: block;
+  margin-top: 6px;
+  font: 11px "Manrope Variable";
+}
+.entry {
+  width: 100%;
+  padding: 7px 3px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  font: 12px var(--mono);
+}
+.entry span {
+  flex: 1;
+  min-width: 0;
+}
+.entry svg:not(.canvas > svg) {
+  width: 14px;
+  color: #9997ad;
+}
+.detail h4 {
+  margin: 19px 0 7px;
+  padding-top: 17px;
+  border-top: 1px solid var(--line);
+}
+.status {
+  padding: 0 14px;
+  border-top: 1px solid var(--line);
+  color: #a7aac1;
+  font: 11px var(--mono);
+}
+.status small {
+  margin-left: auto;
+}
+.empty {
+  margin: auto;
+  text-align: center;
+}
+article {
+  background:
+    radial-gradient(ellipse at 75% 0, #8061ee15, transparent 55%), #0e0f15;
+  padding: 38px max(24px, calc((100vw - 780px) / 2));
+}
+.card,
+form {
+  background: #191a23;
+  border: 1px solid #30303e;
+  border-radius: 12px;
+  margin-top: 12px;
+  padding: 16px;
+  overflow-wrap: anywhere;
+}
+.card strong {
+  color: #c4b1ff;
+}
+.step {
+  padding-left: 9px;
+  border-left: 2px solid #63cfb5;
+}
+.unknown {
+  border-left: 2px dotted #999bb6;
+}
+textarea {
+  width: 100%;
+  min-height: 100px;
+  font: 14px "Manrope Variable";
+  background: transparent;
+  resize: vertical;
+  border: 0;
+  color: inherit;
+}
+.canvas .tools button:last-child {
+  display: none;
+}
+@media (max-width: 740px) {
+  .viewport {
+    grid-template-columns: auto;
+    grid-template-rows: minmax(0, 1fr) 155px;
+  }
+  .detail {
+    border-top: 1px solid #31323c;
+    padding: 12px;
+  }
+  .detail h2 {
+    margin: 4px 0;
+  }
+  .legend {
+    font-size: 10px;
+  }
+  .tools {
+    bottom: 8px;
+  }
+  .status small {
+    display: none;
+  }
+  nav {
+    gap: 2px;
+  }
+  .top {
+    gap: 5px;
+    padding: 0 7px;
+  }
+}
