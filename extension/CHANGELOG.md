@@ -1,5 +1,12 @@
 # Changes
 
+## 0.4.0
+
+- Map large workspaces in Overview mode with progress updates and iterative cycle detection. Choose a smaller source folder for detailed call analysis.
+- Follow conditional imports, simple template strings, concatenations and local constants. Inspect inferred dependencies and jump to unresolved runtime expressions.
+- Resolve conventional package subpaths and avoid treating fixture manifests as workspace packages.
+- Limit large impact lists to the nearest 300 files and keep the full count.
+
 ## 0.3.0
 
 - Choose a source folder within a large local workspace, including from the Explorer context menu.

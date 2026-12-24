@@ -12,7 +12,7 @@ const git = (...args) =>
     encoding: "utf8",
     maxBuffer: 32000000,
   }).trim();
-const paths = git("ls-files", "-z")
+const candidates = git("ls-files", "-z")
   .split("\0")
   .filter(
     (p) =>
@@ -22,10 +22,12 @@ const paths = git("ls-files", "-z")
       !excluded.test(p) &&
       lstatSync(resolve(root, p)).isFile(),
   );
+const paths = candidates.filter((p) => lstatSync(resolve(root, p)).size <= 4e6);
+console.log("Oversized skipped", candidates.length - paths.length);
 const bytes = paths.reduce((n, p) => n + lstatSync(resolve(root, p)).size, 0);
 console.log(root, git("rev-parse", "HEAD"), scope || ".", paths.length, bytes);
 assert(
-  paths.length <= 25000 && bytes <= 192e6,
+  paths.length <= 25000 && bytes <= 300e6,
   "Choose a source folder as second argument",
 );
 const files = paths.map((path) => ({
@@ -39,7 +41,7 @@ const w = new Worker(
 );
 const [r] = await once(w, "message");
 const ms = Math.round(performance.now() - start);
-const source = new Map(r.files.map((f) => [f.path, f.text.split("\n")]));
+const source = new Map(files.map((f) => [f.path, f.text.split("\n")]));
 for (const l of r.links) {
   assert(source.has(l.from) && source.has(l.to));
   assert(source.get(l.from)[l.line - 1] !== undefined);
@@ -90,7 +92,9 @@ const fixtures = {
     "src/vs/editor/editor.all.ts",
   ],
 };
-const example = fixtures[git("rev-parse", "HEAD")];
+const example =
+  fixtures[git("rev-parse", "HEAD")] ??
+  fixtures["251e150aa728557026b253cdf0e55c88e3da268c"];
 if (example && source.has(example[0])) {
   const [from, spec, to] = example;
   const link = r.links.find(

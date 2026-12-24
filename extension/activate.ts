@@ -140,7 +140,8 @@ export function activate(ctx: v.ExtensionContext) {
         open = new Map(
           v.workspace.textDocuments.map((d) => [d.uri.toString(), d]),
         );
-      let bytes = 0;
+      let bytes = 0,
+        oversized = 0;
       for (let i = 0; i < uris.length; i += 24) {
         if (i % 960 === 0) {
           status = "Reading " + i + " / " + uris.length;
@@ -157,16 +158,23 @@ export function activate(ctx: v.ExtensionContext) {
               (await realpath(u.fsPath)) !== join(real, path)
             )
               return;
-            if ((await v.workspace.fs.stat(u)).size > 4e6)
-              throw Error("File over 4 MB. Use Atlas: Choose Source Folder.");
+            if (
+              !open.has(u.toString()) &&
+              (await v.workspace.fs.stat(u)).size > 4e6
+            ) {
+              oversized++;
+              return;
+            }
             const text =
               open.get(u.toString())?.getText() ??
               new TextDecoder().decode(await v.workspace.fs.readFile(u));
-            if (
-              Buffer.byteLength(text) > 4e6 ||
-              (bytes += Buffer.byteLength(text)) > 192e6
-            )
-              throw Error("Over 192 MB. Use Atlas: Choose Source Folder");
+            const size = Buffer.byteLength(text);
+            if (size > 4e6) {
+              oversized++;
+              return;
+            }
+            if ((bytes += size) > 300e6)
+              throw Error("Over 300 MB. Use Atlas: Choose Source Folder");
             files.push({ path, text });
             next.set(path, u);
           }),
@@ -176,11 +184,13 @@ export function activate(ctx: v.ExtensionContext) {
       status = "Analyzing " + files.length + " inputs…";
       send({ status });
       trees.fire();
-      const r = await run<Report>({
+      const indexing = run<Report>({
         mode: "index",
         scope,
         files: files.sort((a, b) => a.path.localeCompare(b.path)),
       });
+      files.length = 0;
+      const r = await indexing;
       if (id !== revision || disposed) return;
       report = r;
       paths = next;
@@ -199,6 +209,7 @@ export function activate(ctx: v.ExtensionContext) {
       status = r.files.length
         ? r.files.length + " files · " + r.links.length + " imports"
         : "No JavaScript or TypeScript in this folder";
+      if (oversized) status += " · " + oversized + " skipped (>4 MB)";
       if (r.overview)
         status += " · Overview · choose a folder for call analysis";
     } catch (e) {
@@ -216,7 +227,17 @@ export function activate(ctx: v.ExtensionContext) {
     }
   }
   function refresh() {
-    if (!pending) pending = build().finally(() => (pending = undefined));
+    if (!pending)
+      pending = (async () => {
+        // A file notification can supersede the scan during an explicit refresh.
+        // Wait for a consistent snapshot before resolving the command.
+        let started: number;
+        do {
+          clearTimeout(timer);
+          started = revision;
+          await build();
+        } while (!disposed && started !== revision);
+      })().finally(() => (pending = undefined));
     return pending;
   }
   function schedule(uri?: v.Uri) {
@@ -234,8 +255,7 @@ export function activate(ctx: v.ExtensionContext) {
     clearTimeout(timer);
     timer = setTimeout(
       async () => {
-        await pending;
-        if (!disposed) await refresh();
+        if (!disposed && !pending) await refresh();
       },
       (report?.files.length ?? 0) > 500 ? 1800 : 650,
     );
@@ -358,6 +378,15 @@ export function activate(ctx: v.ExtensionContext) {
             report &&
             typeof m.query === "string"
           ) {
+            if (report.overview) {
+              send({
+                answer: {
+                  answer: "Choose a smaller source folder to use Ask Atlas.",
+                  sources: [],
+                },
+              });
+              return;
+            }
             question = true;
             const workspace = root;
             try {
@@ -462,7 +491,6 @@ export function activate(ctx: v.ExtensionContext) {
         join(await realpath(base.uri.fsPath), sub)
     )
       throw Error("Select a source folder inside the active workspace");
-    revision++;
     clearTimeout(timer);
     await pending;
     root = base;
@@ -475,8 +503,7 @@ export function activate(ctx: v.ExtensionContext) {
     return status;
   });
   cmd("refresh", async () => {
-    revision++;
-    await pending;
+    clearTimeout(timer);
     await refresh();
     return status;
   });
@@ -573,7 +600,9 @@ export function activate(ctx: v.ExtensionContext) {
       }
       schedule(e.document.uri);
     }),
-    v.workspace.onDidCloseTextDocument((d) => schedule(d.uri)),
+    v.workspace.onDidCloseTextDocument((d) => {
+      if (paths.has(key(d.uri)) && !report?.overview) schedule(d.uri);
+    }),
     v.workspace.onDidSaveTextDocument((d) => schedule(d.uri)),
     v.workspace.onDidGrantWorkspaceTrust(() => schedule()),
     v.workspace.onDidChangeWorkspaceFolders(() => schedule()),

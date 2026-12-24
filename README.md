@@ -6,7 +6,7 @@ Explore imports, inspect source-linked API journeys and estimate downstream impa
 
 ## Start in the editor
 
-1. Install the VSIX with **Extensions → Install from VSIX…** or run `code --install-extension Atlas-0.4.0.vsix`.
+1. Install from the [Marketplace](https://marketplace.visualstudio.com/items?itemName=DivyTandon18.atlas-local-map) or install the VSIX with **Extensions → Install from VSIX…** or run `code --install-extension Atlas-0.4.0.vsix`.
 2. Open a trusted local project. Select the Atlas activity icon or run **Atlas: Open Architecture Map**.
 3. Select a module to inspect dependencies. Select it again to open the file. Use **Review impact** for the reverse import graph.
 4. Try **Routes** on an Express project or **Git** to compare two committed revisions without changing your checkout.
@@ -15,7 +15,9 @@ The worker re-indexes after a 650 ms pause (1.8 seconds above 500 source files) 
 
 **Ask Atlas** is optional. A submitted question and up to four matching source excerpts go to the local Ollama endpoint at `127.0.0.1:11434` with `llama3.2:latest`. The response includes links to the retrieved evidence. Verify AI suggestions against the code.
 
-For larger repositories, use **Atlas → Choose source folder**. The editor caps a single scan at 3,500 candidates including manifests, 16 MB total and 1 MB per file. Atlas reads root tsconfig path mappings and conventional local package entries. Source outside the selected folder is excluded. See the [pinned benchmark results and release checklist](docs/VALIDATION.md).
+For larger repositories, use **Atlas → Choose source folder**. Atlas switches to **Overview** above 3,500 inputs or 16 MB. Overview analyzes one file at a time, retains the import graph and up to 50 symbols per file, and updates on save or manual refresh. Select a smaller folder for type-aware call tracing, export counts, local constant resolution and Ask Atlas. The impact list shows the nearest 300 files.
+
+The editor accepts up to 25,000 candidates and 300 MB of included input. It counts skipped files over 4 MB in the status line. Git comparisons require both snapshots to fit within 25,000 files, 192 MB and 4 MB per file. Large scans can use substantial memory. Use a source folder on smaller machines. Atlas reads root tsconfig path mappings and conventional local package entries. Source outside the selected folder is excluded. See the [pinned benchmark results and release checklist](docs/VALIDATION.md).
 
 ## Build the extension
 

@@ -32,6 +32,7 @@ export function createResolver(
   input: { path: string; text: string }[],
   names: Set<string>,
 ) {
+  const dirs = new Map<string, string | null>();
   const packages = new Map<string, string | null>();
   const aliases: {
     prefix: string;
@@ -60,9 +61,12 @@ export function createResolver(
       }
     } else {
       try {
-        const { name } = JSON.parse(text);
+        if (/(^|\/)(__fixtures__|fixtures|__mocks__)(\/|$)/i.test(path))
+          continue;
+        const { name, exports } = JSON.parse(text);
         if (typeof name !== "string" || !name) continue;
         const dir = path.slice(0, -12);
+        dirs.set(name, dirs.has(name) || exports != null ? null : dir);
         const entry =
           resolvePath("root", "./" + dir + "src/index", names) ??
           resolvePath("root", "./" + dir + "index", names);
@@ -98,7 +102,21 @@ export function createResolver(
         if (resolved) return resolved;
       }
     }
-    return packages.get(spec) ?? undefined;
+    if (packages.has(spec)) return packages.get(spec) ?? undefined;
+    const parts = spec.split("/");
+    const name = parts.splice(0, spec.startsWith("@") ? 2 : 1).join("/");
+    const dir = dirs.get(name);
+    if (
+      dir != null &&
+      parts.length &&
+      parts.every((part) => part && part !== "." && part !== "..")
+    ) {
+      const sub = parts.join("/");
+      return (
+        resolvePath("root", "./" + dir + sub, names) ??
+        resolvePath("root", "./" + dir + "src/" + sub, names)
+      );
+    }
   };
 }
 export function compiler(

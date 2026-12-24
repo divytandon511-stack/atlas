@@ -36,3 +36,9 @@ Separately, isolated VS Code extension hosts loaded source-only fixtures copied 
 - Confirm ownership of the exact publisher ID in the [Marketplace management portal](https://marketplace.visualstudio.com/manage). The current identifier is DivyTandon18. If it changes, update extension/package.json, rebuild and reinstall. A different publisher creates a different extension identity.
 - Review the extension README, license notice and third-party notices before releasing. The repository remains private. The public manifest intentionally omits its private URL.
 - Only upload after authorizing publication. Keep credentials out of the repository. See the [VS Code publishing guide](https://code.visualstudio.com/api/working-with-extensions/publishing-extension).
+
+## 0.4.0 overview and platform checks
+
+The [VS Code checkout](https://github.com/microsoft/vscode/tree/1e006e43601fb480563f8963045818048b153eb5) had 15,923 eligible candidates. One 8.39 MB colorization test fixture exceeded the per-file ceiling. On the remaining 255,405,411 bytes the worker reported 15,797 modules, 181,179 import references, 167 cycle groups and 427 unresolved relative paths in 18.579 seconds on one local run. This excludes disk access and UI time. The isolated macOS VS Code host using the source-only copy returned the same module and reference counts and switched to 930 modules and 5,800 imports in src/vs/editor.
+
+Run npm run check followed by node tests/platform.mjs (use xvfb-run -a on headless Linux). The platform fixture generates 3,503 input files in a temporary directory, checks inferred links, switches to detailed analysis, queries CodeLens and opens the Atlas tab. This is an extension host smoke test. It does not cover every UI control or Ollama. Run Atlas platform checks manually on GitHub for Windows and Ubuntu.

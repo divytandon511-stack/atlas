@@ -77,7 +77,7 @@ export function analyze(input: Input[], scope = "") {
     }
     return {
       path,
-      text: source.text,
+      text: overview ? "" : source.text,
       ...info,
       outside,
       assets,

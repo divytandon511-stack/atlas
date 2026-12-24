@@ -117,7 +117,8 @@ export function parse(source: ts.SourceFile, checker?: ts.TypeChecker) {
         ts.isEnumDeclaration(n) ||
         ts.isVariableDeclaration(n) ||
         ts.isMethodDeclaration(n)) &&
-      n.name
+      n.name &&
+      (checker || symbols.length < 50)
     ) {
       const name = n.name.getText(source);
       symbols.push({

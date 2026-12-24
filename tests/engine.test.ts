@@ -106,3 +106,19 @@ test("large workspace switches to overview without losing cross-package referenc
   assert.equal(r.overview, true);
   assert.equal(r.cycles[0].length, 3800);
 });
+test("package subpaths ignore mock manifests and respect export boundaries", () => {
+  const r = fixture({
+    "app.ts":
+      "import '@team/ui/button'; import 'fake'; import 'locked/internal';",
+    "packages/ui/package.json": '{"name":"@team/ui"}',
+    "packages/ui/src/button.ts": "",
+    "tests/fixtures/fake/package.json": '{"name":"fake"}',
+    "tests/fixtures/fake/index.ts": "",
+    "packages/locked/package.json": '{"name":"locked","exports":"./index.js"}',
+    "packages/locked/internal.ts": "",
+  });
+  assert.deepEqual(
+    r.links.map((l) => l.to),
+    ["packages/ui/src/button.ts"],
+  );
+});
